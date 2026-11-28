@@ -34,34 +34,6 @@ pub fn parse_channels(list: &[u8]) -> u16 {
 	mask
 }
 
-/// Writes the names of the channels in `mask` as a comma list into `out`; the length written.
-pub fn channel_names(mask: u16, out: &mut [u8]) -> usize {
-	let mut len = 0usize;
-	for channel in Channel::PRIORITY {
-		let on = channel
-			.index()
-			.is_some_and(|index| mask & (1 << index) != 0);
-		if !on {
-			continue;
-		}
-		let name = channel.name().as_bytes();
-		let comma = usize::from(len > 0);
-		if out.len() < len + comma + name.len() {
-			break;
-		}
-		if comma == 1 {
-			if let Some(slot) = out.get_mut(len) {
-				*slot = b',';
-			}
-		}
-		if let Some(slot) = out.get_mut(len + comma..len + comma + name.len()) {
-			slot.copy_from_slice(name);
-		}
-		len += comma + name.len();
-	}
-	len
-}
-
 /// The windows subscribed. A window is a number the shell gives (`HWND`); zero is a free slot.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Broker {

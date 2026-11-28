@@ -7,7 +7,7 @@
 // it. One module serves one channel, a module serves only the kit's channels, and the helper's own `caps` list a channel only for a module
 // that loaded (GUEST-3, WIN-4).
 
-use crate::caps::{parse_token, CapsBuf, Token};
+use crate::caps::CapsBuf;
 use host_link_wire::Channel;
 
 /// The most modules the helper holds.
@@ -22,11 +22,11 @@ pub enum Refusal {
 	Channel,
 	/// Another module already serves the channel.
 	Duplicate,
-	/// The channel version is 0 or above 31.
+	/// The channel version is not 1.
 	Version,
 	/// A feature is not a whole token of the module's own channel.
 	Features,
-	/// The file's stem is not 1 to 8 capital letters or digits.
+	/// The file's stem is empty or longer than eight bytes.
 	Stem,
 	/// `caps` or `mods` would pass 256 bytes, or the helper holds its most modules.
 	NoRoom,
@@ -63,10 +63,6 @@ pub struct Modules {
 	mods: CapsBuf,
 }
 
-fn text(bytes: &[u8]) -> Result<&str, Refusal> {
-	core::str::from_utf8(bytes).map_err(|_| Refusal::Features)
-}
-
 impl Modules {
 	/// No module: the helper's `caps` are `clip`.
 	pub const fn new() -> Modules {
@@ -87,16 +83,11 @@ impl Modules {
 		version: u16,
 		features: &[u8],
 	) -> Result<Channel, Refusal> {
-		if !(1..=8).contains(&stem.len())
-			|| !stem
-				.iter()
-				.all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
-		{
+		if stem.is_empty() || stem.len() > 8 {
 			return Err(Refusal::Stem);
 		}
 		let channel = Channel::from_name(name);
-		let index = channel.index().filter(|_| module_channel(channel));
-		let Some(index) = index else {
+		let Some(index) = channel.index().filter(|_| module_channel(channel)) else {
 			return Err(Refusal::Channel);
 		};
 		if self.owned & (1 << index) != 0 {
@@ -105,66 +96,28 @@ impl Modules {
 		if usize::from(self.count) >= MAX_MODULES {
 			return Err(Refusal::NoRoom);
 		}
-		if !(1..=31).contains(&version) {
+		// Every channel is at version 1 (SPEC.md); a module that speaks another waits for a helper that does.
+		if version != 1 {
 			return Err(Refusal::Version);
 		}
-		let mut caps = self.caps;
-		let mut mods = self.mods;
-		if !caps.push(text(name)?) {
-			return Err(Refusal::NoRoom);
-		}
-		if version > 1 {
-			// The bare name stays beside `name.N`, so a reader that tests only for the name still finds the channel.
-			let mut token = [0u8; 20];
-			let mut len = 0usize;
-			let digits = [b'0' + (version / 10) as u8, b'0' + (version % 10) as u8];
-			let tens = if version >= 10 {
-				digits.as_slice()
-			} else {
-				digits.get(1..).unwrap_or(&[])
-			};
-			for &b in name.iter().chain(b".".iter()).chain(tens.iter()) {
-				if let Some(slot) = token.get_mut(len) {
-					*slot = b;
-					len += 1;
-				}
-			}
-			let ok = token
-				.get(..len)
-				.map(text)
-				.transpose()?
-				.is_some_and(|t| caps.push(t));
-			if !ok {
-				return Err(Refusal::NoRoom);
-			}
-		}
-		for feature in features.split(|&b| b == b',').filter(|f| !f.is_empty()) {
-			match parse_token(feature) {
-				Some(Token::Feature { name: owner, .. }) if owner == name => {}
-				_ => return Err(Refusal::Features),
-			}
-			if !caps.push(text(feature)?) {
-				return Err(Refusal::NoRoom);
-			}
-		}
+		let (mut caps, mut mods) = (self.caps, self.mods);
 		let mut item = [0u8; 8 + 1 + MODULE_VERSION.len()];
 		let mut len = 0usize;
-		for &b in stem
-			.iter()
-			.chain(b"/".iter())
-			.chain(MODULE_VERSION.as_bytes())
-		{
+		for &b in stem.iter().chain(b"/").chain(MODULE_VERSION.as_bytes()) {
 			if let Some(slot) = item.get_mut(len) {
 				*slot = b;
 				len += 1;
 			}
 		}
-		let pushed = item
-			.get(..len)
-			.and_then(|bytes| core::str::from_utf8(bytes).ok())
-			.is_some_and(|item| mods.push_item(item));
-		if !pushed {
+		if !caps.push_token(name) || !mods.push_item_bytes(item.get(..len).unwrap_or(&[])) {
 			return Err(Refusal::NoRoom);
+		}
+		// Each feature is a whole token of this channel (`sys-cpu` for `sys`), and joins `caps` after the bare name.
+		for feature in features.split(|&b| b == b',').filter(|f| !f.is_empty()) {
+			let own = feature.starts_with(name) && feature.get(name.len()) == Some(&b'-');
+			if !own || !caps.push_token(feature) {
+				return Err(Refusal::Features);
+			}
 		}
 		self.caps = caps;
 		self.mods = mods;

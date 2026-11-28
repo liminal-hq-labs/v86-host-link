@@ -28,7 +28,7 @@ pub mod caps;
 pub mod modules;
 pub mod text;
 
-use broker::{channel_names, parse_channels, Broker};
+use broker::{parse_channels, Broker};
 use caps::{CapsBuf, PageCaps};
 use host_link_wire::{
 	encode_message, encode_packet, Body, BodyWriter, Channel, ErrorCode, Event, Mux, Output,
@@ -592,6 +592,21 @@ impl<'a> Helper<'a> {
 	}
 }
 
+/// Writes a body (the `op`, the fields, the data) into `out` and returns what was written.
+fn compose<'o>(
+	out: &'o mut [u8],
+	op: &[u8],
+	fields: &[(&[u8], &[u8])],
+	data: &[u8],
+) -> Option<&'o [u8]> {
+	let mut w = BodyWriter::new(&mut *out, op).ok()?;
+	for (key, value) in fields {
+		w.put(key, value).ok()?;
+	}
+	let n = w.finish(data).ok()?;
+	out.get(..n)
+}
+
 /// Writes `body` again into `out` (the codec does not keep the bytes a body came from) and returns what was written.
 fn copy_body<'o>(body: &Body<'_>, out: &'o mut [u8]) -> Option<&'o [u8]> {
 	let mut w = BodyWriter::new(out, body.op()).ok()?;
@@ -946,13 +961,8 @@ impl State {
 			return;
 		}
 		let mut wrapper = [0u8; INNER + 96];
-		let built = (|| {
-			let mut w = BodyWriter::new(&mut wrapper, b"msg").ok()?;
-			w.put(b"channel", channel.name().as_bytes()).ok()?;
-			w.put(b"dir", dir).ok()?;
-			w.finish(inner).ok()
-		})();
-		if let Some(bytes) = built.and_then(|n| wrapper.get(..n)) {
+		let pairs: [(&[u8], &[u8]); 2] = [(b"channel", channel.name().as_bytes()), (b"dir", dir)];
+		if let Some(bytes) = compose(&mut wrapper, b"msg", &pairs, inner) {
 			self.push_task(TaskKind::Windows, None, slots, 0, bytes);
 		}
 	}
@@ -1029,37 +1039,30 @@ impl State {
 			return;
 		}
 		let mut scratch = [0u8; 320];
-		let up = self.session;
-		let built = (|| {
-			let mut w = BodyWriter::new(&mut scratch, b"link").ok()?;
-			w.put(b"state", if up { b"up" } else { b"down" }).ok()?;
-			w.put(b"caps", if up { self.page_text.as_bytes() } else { b"" })
-				.ok()?;
-			w.finish(&[]).ok()
-		})();
-		if let Some(bytes) = built.and_then(|n| scratch.get(..n)) {
+		let (state, caps): (&[u8], &[u8]) = if self.session {
+			(b"up", self.page_text.as_bytes())
+		} else {
+			(b"down", b"")
+		};
+		if let Some(bytes) = compose(
+			&mut scratch,
+			b"link",
+			&[(b"state", state), (b"caps", caps)],
+			&[],
+		) {
 			self.push_task(TaskKind::Windows, None, slots, 0, bytes);
 		}
 	}
 
-	/// A body for one window: the answer to a request.
-	fn reply(&mut self, window: u32, op: &[u8], code: Option<&[u8]>, channels: Option<u16>) {
-		let mut scratch = [0u8; 160];
-		let count = self.broker.count() as u32;
-		let built = (|| {
-			let mut w = BodyWriter::new(&mut scratch, op).ok()?;
-			if let Some(code) = code {
-				w.put(b"code", code).ok()?;
-			}
-			if let Some(mask) = channels {
-				let mut names = [0u8; 96];
-				let n = channel_names(mask, &mut names);
-				w.put(b"channels", names.get(..n)?).ok()?;
-				w.put_u32(b"n", count).ok()?;
-			}
-			w.finish(&[]).ok()
-		})();
-		if let Some(bytes) = built.and_then(|n| scratch.get(..n)) {
+	/// A body for one window: the answer to a request. `n` is how many windows are subscribed after it, when the answer says so.
+	fn reply(&mut self, window: u32, op: &[u8], code: Option<&[u8]>) {
+		let mut scratch = [0u8; 96];
+		let count = [b'0' + self.broker.count() as u8];
+		let pairs: [(&[u8], &[u8]); 1] = match code {
+			Some(code) => [(b"code", code)],
+			None => [(b"n", &count)],
+		};
+		if let Some(bytes) = compose(&mut scratch, op, &pairs, &[]) {
 			self.push_task(TaskKind::Window, None, 0, window, bytes);
 		}
 	}
@@ -1067,7 +1070,7 @@ impl State {
 	fn broker_request<F: Fn(u32) -> bool>(&mut self, from: u32, bytes: &[u8], alive: F) {
 		self.broker.sweep(&alive);
 		let Ok(body) = Body::parse(bytes) else {
-			self.reply(from, b"error", Some(b"malformed"), None);
+			self.reply(from, b"error", Some(b"malformed"));
 			return;
 		};
 		if from == 0 {
@@ -1078,23 +1081,23 @@ impl State {
 				let mask = body.get(b"channels").map_or(0, parse_channels);
 				match self.broker.subscribe(from, mask) {
 					Ok(slot) => {
-						self.reply(from, b"subscribed", None, Some(mask));
+						self.reply(from, b"subscribed", None);
 						self.link_notice(1 << slot);
 					}
-					Err(_) => self.reply(from, b"error", Some(b"full"), None),
+					Err(_) => self.reply(from, b"error", Some(b"full")),
 				}
 			}
 			b"unsubscribe" => {
 				self.broker.unsubscribe(from);
-				self.reply(from, b"unsubscribed", None, Some(0));
+				self.reply(from, b"unsubscribed", None);
 			}
 			b"send" => {
 				let code = self.broker_send(from, &body);
 				if let Some(code) = code {
-					self.reply(from, b"error", Some(code), None);
+					self.reply(from, b"error", Some(code));
 				}
 			}
-			_ => self.reply(from, b"error", Some(b"unknown"), None),
+			_ => self.reply(from, b"error", Some(b"unknown")),
 		}
 	}
 
@@ -1149,18 +1152,17 @@ impl State {
 
 	fn send_log(&mut self, level: u32, text: &[u8]) {
 		let mut scratch = [0u8; LOG_TEXT_MAX + 96];
-		let built = (|| {
-			let mut w = BodyWriter::new(&mut scratch, b"line").ok()?;
-			let name: &[u8] = match level {
-				0 => b"error",
-				1 => b"warn",
-				_ => b"info",
-			};
-			w.put(b"level", name).ok()?;
-			w.put(b"src", b"hostlink").ok()?;
-			w.finish(text).ok()
-		})();
-		if let Some(bytes) = built.and_then(|n| scratch.get(..n)) {
+		let name: &[u8] = match level {
+			0 => b"error",
+			1 => b"warn",
+			_ => b"info",
+		};
+		if let Some(bytes) = compose(
+			&mut scratch,
+			b"line",
+			&[(b"level", name), (b"src", b"hostlink")],
+			text,
+		) {
 			self.queue_small(Channel::Log, bytes);
 		}
 	}

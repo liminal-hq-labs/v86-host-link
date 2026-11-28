@@ -1249,7 +1249,7 @@ fn the_kit_channels_are_still_answered_unknown_once_by_a_helper_with_five_lanes(
 // Channel modules and the broker
 // ---------------------------------------------------------------------------------------------------------------------------------
 
-use crate::broker::{channel_names, parse_channels, Broker};
+use crate::broker::{parse_channels, Broker};
 use crate::modules::{Modules, Refusal};
 use crate::{Task, TaskKind};
 
@@ -1328,12 +1328,12 @@ fn a_module_adds_its_channel_its_features_and_its_file_to_the_hello() {
 		Ok(Channel::Audio)
 	);
 	assert_eq!(
-		modules.add(b"HLSYS", b"sys", 2, b"sys-cpu"),
+		modules.add(b"HLSYS", b"sys", 1, b"sys-cpu"),
 		Ok(Channel::Sys)
 	);
 	assert_eq!(
 		modules.caps().as_bytes(),
-		b"clip,audio,audio-set,audio-play,sys,sys.2,sys-cpu"
+		b"clip,audio,audio-set,audio-play,sys,sys-cpu"
 	);
 	assert_eq!(modules.mods().as_bytes(), b"HLAUDIO/0.1.0,HLSYS/0.1.0");
 	assert!(
@@ -1352,7 +1352,6 @@ fn a_module_is_refused_for_the_reasons_the_helper_logs_and_nothing_changes() {
 	for name in [&b"ctl"[..], b"file", b"time", b"display", b"nonsense", b""] {
 		assert_eq!(modules.add(b"HLX", name, 1, b""), Err(Refusal::Channel));
 	}
-	assert_eq!(modules.add(b"hltest", b"sys", 1, b""), Err(Refusal::Stem));
 	assert_eq!(modules.add(b"", b"sys", 1, b""), Err(Refusal::Stem));
 	assert_eq!(
 		modules.add(b"TOOLONGNAME", b"sys", 1, b""),
@@ -1550,7 +1549,6 @@ fn a_subscriber_is_told_its_channels_and_the_link_state_at_once() {
 		let reply = body_of(&queued[0].1);
 		assert_eq!(reply.op, "subscribed");
 		// The clipboard is never carried and a name that is no channel is left out.
-		assert_eq!(reply.get("channels"), Some("ctl,audio,sys"));
 		assert_eq!(reply.get("n"), Some("1"));
 		assert_eq!(queued[1].0.kind, TaskKind::Windows);
 		assert_eq!(queued[1].0.slots, 1);
@@ -1655,7 +1653,7 @@ fn at_most_four_windows_subscribe_and_a_fifth_is_told_full() {
 		assert_eq!(helper.subscribers(), 4);
 		// A window already there may change what it listens to.
 		let queued = subscribe(helper, 3, "log,sys");
-		assert_eq!(body_of(&queued[0].1).get("channels"), Some("sys,log"));
+		assert_eq!(body_of(&queued[0].1).get("n"), Some("4"));
 		assert_eq!(helper.subscribers(), 4);
 	});
 }
@@ -1846,17 +1844,21 @@ fn the_kit_lanes_leave_clipboard_traffic_and_unlisted_channels_as_they_were() {
 }
 
 #[test]
-fn channel_lists_parse_and_print_in_the_links_order() {
+fn channel_lists_parse_to_the_channels_the_broker_carries() {
 	let mask = parse_channels(b"log,audio,clip,file,,zzz,ctl,sys,pointer,power,sys");
-	let mut out = [0u8; 96];
-	let n = channel_names(mask, &mut out);
-	assert_eq!(&out[..n], b"ctl,power,pointer,audio,sys,log");
+	let want: u16 = [
+		Channel::Ctl,
+		Channel::Power,
+		Channel::Pointer,
+		Channel::Audio,
+		Channel::Sys,
+		Channel::Log,
+	]
+	.iter()
+	.map(|c| 1u16 << c.index().unwrap())
+	.sum();
+	assert_eq!(mask, want);
 	assert_eq!(parse_channels(b""), 0);
-	assert_eq!(channel_names(0, &mut out), 0);
-	// A buffer too small cuts at a name, never in one.
-	let mut small = [0u8; 8];
-	let n = channel_names(mask, &mut small);
-	assert_eq!(&small[..n], b"ctl");
 }
 
 #[test]
