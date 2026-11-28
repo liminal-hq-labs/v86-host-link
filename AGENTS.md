@@ -18,7 +18,7 @@
 
 ## Project status
 
-v86 Host Link is a [Liminal HQ Labs](https://github.com/liminal-hq-labs) experiment: Guest tools, the other way round: a host link and its kit for any v86 machine. It is **experimental**, so interfaces, file formats and behaviour may change between any two commits. `SPEC.md` is the source of truth for the protocol, `docs/decisions.md` records why, `docs/architecture.md` shows how the pieces fit, `docs/work-packages.md` and `docs/progress.md` say what is being built and what is done. The repository is **local only** until the owner says (D1), and much of it was copied from Quill (`PROVENANCE.md`). The [Labs charter](https://github.com/liminal-hq-labs/.github/blob/main/docs/labs-charter.md) covers what that status means and how a project graduates.
+v86 Host Link is a [Liminal HQ Labs](https://github.com/liminal-hq-labs) experiment: Guest tools, the other way round: a host link and its kit for any v86 machine. It is **experimental**, so interfaces, file formats and behaviour may change between any two commits. `SPEC.md` is the source of truth for the protocol, `docs/decisions.md` records why, `docs/architecture.md` shows how the pieces fit, `docs/work-packages.md` and `docs/progress.md` say what is being built and what is done. The repository is at [liminal-hq-labs/v86-host-link](https://github.com/liminal-hq-labs/v86-host-link) (D1), and much of it was copied from Quill (`PROVENANCE.md`). The [Labs charter](https://github.com/liminal-hq-labs/.github/blob/main/docs/labs-charter.md) covers what that status means and how a project graduates.
 
 ## Spelling and writing
 
@@ -100,7 +100,7 @@ Use `#` comments for shell, YAML, TOML and Dockerfiles, and an XML comment for S
 - **Additive protocol 1.** New channels, tokens, keys and codes only; never a change to frames, bodies or credits.
 - **Budgets are checks.** `HOSTLINK.EXE` (WIN-2), each module 8 KiB, `HLTRAY.EXE` 16 KiB, the page module 40 KB minified, the kit disc under 1.44 MB.
 - **Copied code keeps its provenance.** `helpers/win32/w32rt/` is refreshed only from Quill with `PROVENANCE.md` updated; `docs/from-quill/` and `harness/from-quill/` are never edited.
-- **Local only.** No remote, push, tag, release, npm publish or Pages deploy until the owner says (D1).
+- **Published.** The repository is on GitHub (D1); nothing is pushed to `main` directly, and no tag, release, npm publish or Pages deploy happens until the owner says.
 
 ## Testing
 

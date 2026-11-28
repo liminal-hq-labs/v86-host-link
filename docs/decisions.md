@@ -6,7 +6,7 @@ Each decision is numbered and stays here even when superseded, with a note on wh
 
 | # | Decision | Choice | Why |
 |---|---|---|---|
-| D1 | Home | A Liminal HQ Labs experiment at `~/source/liminal-hq-labs/v86-host-link`, **local only**: no remote, push, release, tag, npm publish or Pages deploy until the owner says; later `liminal-hq-labs/v86-host-link` (Quill SITE-129, decided by the owner 2026-11-28) | One repository per concern keeps the link releasable on its own; local first until it can build and test the same bytes as Quill |
+| D1 | Home | A Liminal HQ Labs experiment, built locally first and published by the owner on 2026-11-28 at [liminal-hq-labs/v86-host-link](https://github.com/liminal-hq-labs/v86-host-link) (public; merge commits only, branches deleted on merge); no tag, release, npm publish or Pages deploy until the owner says (Quill SITE-129, decided by the owner 2026-11-28) | One repository per concern keeps the link releasable on its own; local first until it can build and test the same bytes as Quill |
 | D2 | Licence | `Apache-2.0 OR MIT` | House licence, and the licence of everything copied from Quill |
 | D3 | Dependency updates | No Dependabot configuration until the project opts in | Labs repositories stay quiet by default |
 | D4 | How the code arrived | Copied from Quill's open branches with `PROVENANCE.md` and a SHA-256 list per Quill commit, not with `git filter-repo` history (**Assumed**) | The sources sat on open pull requests that are still rebased; a filtered history would be rewritten again, and the hash lists keep every file traceable to its origin |
@@ -121,7 +121,7 @@ Each decision is numbered and stays here even when superseded, with a note on wh
 
 | # | Decision | Choice | Why |
 |---|---|---|---|
-| CI-1 | Workflows | `.github/workflows/` with one job per check, written and kept ready but never run until the repository is on GitHub | The owner pushes; the checks are ready when he does |
+| CI-1 | Workflows | `.github/workflows/` with one job per check on GitHub's hosted runners, first run when the owner published the repository | The owner pushes; the checks are ready when he does |
 | CI-2 | Local gate | `make validate` is the one local gate | Every agent runs the same checks |
 | CI-4 | Proof of the same bytes | `HOSTLINK.EXE`'s normalised digest equals Quill's when this repository's sources are built in Quill's tree; built here it differs only in the order of functions and constants (`PROVENANCE.md`) | Cargo hashes crate paths and names into symbols, so no build in another folder can match byte for byte |
 | CI-5 | Win32 lints | `clippy` on the helpers with `clippy::manual_c_str_literals` allowed for the copied helper | The four hits are in code proved byte for byte against Quill; fixed when the helper next changes |
