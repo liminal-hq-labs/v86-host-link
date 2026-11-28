@@ -167,10 +167,10 @@ unsafe fn service() {
 	broker::serve(&mut TASK);
 	while let Some(task) = helper().next_task(&mut TASK) {
 		let Some(body) = TASK.get(..task.len) else { continue };
-		if task.kind == TaskKind::Module {
-			modules::deliver(&task, body);
-		} else {
-			broker::send(&task, body);
+		match task.kind {
+			TaskKind::Module => modules::deliver(&task, body),
+			TaskKind::Link => modules::link(task.id, body),
+			_ => broker::send(&task, body),
 		}
 		// A module's answer or a tool's request may have queued more; the loop picks it up.
 	}

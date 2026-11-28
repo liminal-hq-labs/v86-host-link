@@ -24,3 +24,5 @@ quill-w32rt = { path = "../../w32rt", features = ["dll"] }
 [features]
 # A module that reports another interface major, to test that the loader refuses it.
 wrong-major = []
+# A module whose table is declared as it was before `link` (ABI minor 0), to test that the helper never calls past a table's `size`.
+old-table = []

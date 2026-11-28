@@ -6,8 +6,9 @@
 
 //! Serves `audio` with the features `audio-set` and `audio-play`.
 //!
-//! - `devices` (guest to page) is sent once a page that listed `audio` is there, and again when Windows says the devices changed.
-//! - `mixer` is sent with the same first message and whenever the mixer tells the helper's window (`CALLBACK_WINDOW`:
+//! - `devices` (guest to page) is sent when the page's `hello` lists `audio` (each time one arrives, so a page that switched Audio off and on
+//!   has it again), and when Windows says the devices changed.
+//! - `mixer` is sent with it (the first a page hears as `source=user`, a repeat as `self`) and whenever the mixer tells the helper's window (`CALLBACK_WINDOW`:
 //!   `MM_MIXM_CONTROL_CHANGE`) that a control moved, as `source=user`; the module never polls. A write the module made itself is answered
 //!   once with `source=self`, and the notification it raises is not reported again.
 //! - `set` writes the master volume and mute through `mixerSetControlDetails`; `play` plays the test tone (made in memory) or a system sound
@@ -20,7 +21,7 @@
 #![no_std]
 #![allow(static_mut_refs)]
 
-use hostlink_modabi::{check_start, padded, ChanInfoV1, ChanStartV1, ChanTableV1, HostV1, Status, ABI_MAJOR, ABI_MINOR};
+use hostlink_modabi::{check_start, padded, ChanInfoV1, ChanStartV1, ChanTableV1, HostV1, Status, ABI_MAJOR, ABI_MINOR, LINK_UP};
 use quill_w32rt::dll::struct_at;
 
 quill_w32rt::runtime!(dll);
@@ -218,6 +219,8 @@ static mut VOLUME: [Ctl; 2] = [NO_CTL; 2];
 static mut MUTE: [Ctl; 2] = [NO_CTL; 2];
 static mut OWED: u32 = OWE_DEVICES | OWE_MIXER;
 static mut DIRTY: bool = false;
+/// A mixer has been taken by a page since the module started.
+static mut GREETED: bool = false;
 static mut LAST_SENT: u32 = 0;
 static mut SELF_AT: u32 = 0;
 static mut SELF_WRITE: bool = false;
@@ -549,18 +552,26 @@ unsafe fn send_devices() -> u32 {
 	out.send()
 }
 
-/// Sends what the page is still owed, if it can take it. A refusal (no page that listed `audio` yet) leaves it owed.
+/// Whether a send is finished with: taken, or refused because no page that listed `audio` is there. A refused send is not retried: the helper
+/// has shown the tools what was said, and `link` sends it again when the page's `hello` arrives.
+fn settled(raw: u32) -> bool {
+	matches!(Status::from_raw(raw), Status::Ok | Status::Refused)
+}
+
+/// Sends what the page is still owed, if it can take it. The first mixer a page hears is the guest's own word (`user`, which moves a
+/// slider); after that it is a repeat of what the page already knows (`self`).
 #[inline(never)]
 unsafe fn flush_owed() {
-	if OWED & OWE_DEVICES != 0 {
-		match Status::from_raw(send_devices()) {
-			Status::Ok => OWED &= !OWE_DEVICES,
-			_ => return,
-		}
+	if OWED & OWE_DEVICES != 0 && settled(send_devices()) {
+		OWED &= !OWE_DEVICES;
 	}
-	if OWED & OWE_MIXER != 0 && Status::from_raw(send_mixer(b"user")) == Status::Ok {
-		OWED &= !OWE_MIXER;
-		LAST_SENT = now();
+	if OWED & OWE_MIXER != 0 {
+		let status = send_mixer(if GREETED { b"self" } else { b"user" });
+		GREETED |= status == 0;
+		if settled(status) {
+			OWED &= !OWE_MIXER;
+			LAST_SENT = now();
+		}
 	}
 }
 
@@ -711,6 +722,26 @@ unsafe fn set(body: &[u8]) -> u32 {
 	status
 }
 
+/// A change the guest made to its mixer, said to the page; whether it is finished with.
+unsafe fn send_changed() -> bool {
+	let status = send_mixer(b"user");
+	GREETED |= status == 0;
+	settled(status)
+}
+
+/// The page's `hello` arrived (or the link went down): when the page lists `audio`, it is told the devices and the mixer again, so a page that
+/// switched Audio off and on, or reloaded, has them.
+unsafe extern "C" fn link(state: u32, caps: *const u8, len: u32) -> u32 {
+	if state == LINK_UP && !caps.is_null() && len <= 256 {
+		let listed = core::slice::from_raw_parts(caps, len as usize);
+		if listed.split(|&b| b == b',').any(|token| token == b"audio") {
+			OWED = OWE_DEVICES | OWE_MIXER;
+			flush_owed();
+		}
+	}
+	Status::Ok.raw()
+}
+
 unsafe extern "C" fn window(msg: u32, _wparam: u32, _lparam: u32) -> u32 {
 	match msg {
 		MM_MIXM_CONTROL_CHANGE | MM_MIXM_LINE_CHANGE => {
@@ -722,7 +753,7 @@ unsafe extern "C" fn window(msg: u32, _wparam: u32, _lparam: u32) -> u32 {
 			}
 			SELF_WRITE = false;
 			DIRTY = true;
-			if at.wrapping_sub(LAST_SENT) >= MIXER_GAP_MS && OWED == 0 && Status::from_raw(send_mixer(b"user")) == Status::Ok {
+			if at.wrapping_sub(LAST_SENT) >= MIXER_GAP_MS && OWED == 0 && send_changed() {
 				DIRTY = false;
 				LAST_SENT = at;
 			}
@@ -741,7 +772,7 @@ unsafe extern "C" fn window(msg: u32, _wparam: u32, _lparam: u32) -> u32 {
 unsafe extern "C" fn tick(now_ms: u32) -> u32 {
 	if OWED != 0 {
 		flush_owed();
-	} else if DIRTY && now_ms.wrapping_sub(LAST_SENT) >= MIXER_GAP_MS && Status::from_raw(send_mixer(b"user")) == Status::Ok {
+	} else if DIRTY && now_ms.wrapping_sub(LAST_SENT) >= MIXER_GAP_MS && send_changed() {
 		DIRTY = false;
 		LAST_SENT = now_ms;
 	}
@@ -800,6 +831,7 @@ pub unsafe extern "C" fn HostLinkModuleStart(at: *mut ChanStartV1) -> u32 {
 		window: Some(window),
 		tick: Some(tick),
 		stop: Some(stop),
+		link: Some(link),
 	};
 	host.table = core::ptr::addr_of!(TABLE) as usize as u32;
 	host.table_len = TABLE.size;

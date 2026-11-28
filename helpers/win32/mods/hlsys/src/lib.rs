@@ -684,6 +684,8 @@ pub unsafe extern "C" fn HostLinkModuleStart(at: *mut ChanStartV1) -> u32 {
 		#[cfg(not(feature = "log"))]
 		tick: None,
 		stop: Some(stop),
+		// Nothing here depends on the page's switches: `sys`, `power` and `log` answer a page that asks and say nothing otherwise.
+		link: None,
 	};
 	host.table = core::ptr::addr_of!(TABLE) as usize as u32;
 	host.table_len = TABLE.size;

@@ -58,12 +58,12 @@ win32:
 # One import list for each binary, one instruction scan for each, and `check-dll.sh` for each module (its base, its two exports, its entry stub).
 win32-images:
 	for pair in HLSYS:0x62100000:sys HLPOWER:0x62200000:power HLLOG:0x62300000:log; do name=$${pair%%:*}; rest=$${pair#*:}; for file in dist/$$name.DLL dist/test/$${name}C.DLL; do bash helpers/win32/tools/check-dll.sh helpers/win32/$$file $${rest%%:*} && (cd helpers/win32 && bash tools/check-imports.sh $$file mods/hlsys/$${rest#*:}.allow && bash tools/scan-pentium.sh $$file) || exit 1; done; done
-	for name in HLTEST HLTESTC HLTESTB HLTESTM; do bash helpers/win32/tools/check-dll.sh helpers/win32/dist/test/$$name.DLL 0x62F00000 || exit 1; done
+	for name in HLTEST HLTESTC HLTESTB HLTESTM HLTESTO; do bash helpers/win32/tools/check-dll.sh helpers/win32/dist/test/$$name.DLL 0x62F00000 || exit 1; done
 	bash helpers/win32/tools/check-dll.sh helpers/win32/dist/test/HLTESTR.DLL 0x00400000
 	for name in dist/HLAUDIO.DLL dist/test/HLAUDIOC.DLL dist/test/HLAUDIOP.DLL; do bash helpers/win32/tools/check-dll.sh helpers/win32/$$name 0x62000000 || exit 1; done
 	cd helpers/win32 && for name in dist/HLAUDIO.DLL dist/test/HLAUDIOC.DLL; do bash tools/check-imports.sh $$name mods/hlaudio/imports.allow && bash tools/scan-pentium.sh $$name || exit 1; done
 	cd helpers/win32 && bash tools/check-imports.sh dist/test/HLAUDIOP.DLL mods/hlaudio/probe-imports.allow && bash tools/scan-pentium.sh dist/test/HLAUDIOP.DLL
-	cd helpers/win32 && for name in HLTEST HLTESTC HLTESTR HLTESTB HLTESTM; do bash tools/check-imports.sh dist/test/$$name.DLL mods/hltest/imports.allow && bash tools/scan-pentium.sh dist/test/$$name.DLL || exit 1; done
+	cd helpers/win32 && for name in HLTEST HLTESTC HLTESTR HLTESTB HLTESTM HLTESTO; do bash tools/check-imports.sh dist/test/$$name.DLL mods/hltest/imports.allow && bash tools/scan-pentium.sh dist/test/$$name.DLL || exit 1; done
 	cd helpers/win32 && bash tools/check-imports.sh dist/test/HLBRK.EXE mods/hlbrk/imports.allow && bash tools/scan-pentium.sh dist/test/HLBRK.EXE
 	cd helpers/win32 && bash tools/check-imports.sh dist/HLTRAY.EXE tray/imports.allow && bash tools/scan-pentium.sh dist/HLTRAY.EXE
 	cd helpers/win32 && bash tools/check-imports.sh dist/test/HLTRAYT.EXE tray/test-imports.allow && bash tools/scan-pentium.sh dist/test/HLTRAYT.EXE

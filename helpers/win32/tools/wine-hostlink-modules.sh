@@ -5,7 +5,7 @@
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 #
-# usage: helpers/win32/tools/wine-hostlink-modules.sh [--log FILE] [--only cycles|refusals|loads|audio|subscribers]     (build first with helpers/win32/build.sh)
+# usage: helpers/win32/tools/wine-hostlink-modules.sh [--log FILE] [--only cycles|refusals|loads|audio|oldtable|subscribers|patience]     (build first with helpers/win32/build.sh)
 #
 # First checks each test image (check-dll.sh, check-imports.sh against the file's own list, scan-pentium.sh), then runs
 # `wine_hostlink_modules.py`, which plays the page over a pty linked as COM1 and starts `HLBRK.EXE` clients. The helper is the build with
@@ -39,12 +39,12 @@ fail() { echo "wine-hostlink-modules: FAIL: $*" >&2; exit 1; }
 [ -f "$HERE/dist/test/HLBRK.EXE" ] || fail "build helpers/win32/dist/test first (helpers/win32/build.sh)"
 
 # The images.
-for name in HLTEST HLTESTC HLTESTB HLTESTM; do bash "$HERE/tools/check-dll.sh" "$HERE/dist/test/$name.DLL" 0x62F00000; done
+for name in HLTEST HLTESTC HLTESTB HLTESTM HLTESTO; do bash "$HERE/tools/check-dll.sh" "$HERE/dist/test/$name.DLL" 0x62F00000; done
 bash "$HERE/tools/check-dll.sh" "$HERE/dist/test/HLTESTR.DLL" 0x00400000
 bash "$HERE/tools/check-dll.sh" "$HERE/dist/test/HLAUDIOC.DLL" 0x62000000
 (
 	cd "$HERE"
-	for name in HLTEST HLTESTC HLTESTR HLTESTB HLTESTM; do
+	for name in HLTEST HLTESTC HLTESTR HLTESTB HLTESTM HLTESTO; do
 		bash tools/check-imports.sh "dist/test/$name.DLL" mods/hltest/imports.allow
 		bash tools/scan-pentium.sh "dist/test/$name.DLL"
 	done

@@ -6,6 +6,7 @@
 //! `HLBRK.EXE LOG COMMAND...`, each command a word:
 //!
 //! - `sub=audio,ctl` and `unsub`: ask the helper's broker (`FindWindowA("LHQHostLink")`, `WM_COPYDATA` `0x484C4B01`).
+//! - `stall=900`: sleep that many milliseconds without handling a message, so the helper's notices to this window time out (the broker's patience).
 //! - `send=sys:op=get&x=1`: ask the helper to send a message on a channel (`&` is a new line in the body).
 //! - `post=8001`: post a window message (hex) to the helper's window.
 //! - `wait=1500`: handle messages for that many milliseconds, writing each `0x484C4B02` notice to the log as `rx <body>`.
@@ -22,7 +23,7 @@
 use core::ffi::c_void;
 use core::ptr::{null, null_mut};
 
-use hostlink_modabi::{ChanTableV1, HostV1, Status};
+use hostlink_modabi::{ChanTableV1, HostV1, Status, TABLE_SIZE_BASE};
 use quill_w32rt::module;
 
 quill_w32rt::runtime!();
@@ -262,9 +263,7 @@ fn cycles(count: u32, name: &[u8]) {
 				let status = unsafe {
 					let table = &*(loaded.table as usize as *const ChanTableV1);
 					let started = match table.start {
-						Some(start) if loaded.table_len as usize >= core::mem::size_of::<ChanTableV1>() => {
-							Status::from_raw(start(&host))
-						}
+						Some(start) if loaded.table_len as usize >= TABLE_SIZE_BASE => Status::from_raw(start(&host)),
 						_ => Status::Corrupt,
 					};
 					if let (Status::Ok, Some(stop)) = (started, table.stop) {
@@ -372,6 +371,11 @@ fn run(args: &[u8]) {
 				say(&[b"post ", value]);
 			}
 			b"wait" => pump(number(value, 10)),
+			b"stall" => {
+				// SAFETY: sleeps; the window is not served meanwhile, which is the point.
+				unsafe { Sleep(number(value, 10)) };
+				say(&[b"stall ", value]);
+			}
 			b"load" => {
 				match module::load_file(value, BUILD) {
 					Ok(loaded) => {
