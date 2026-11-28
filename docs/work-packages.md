@@ -8,9 +8,9 @@ Each package has one builder, a topic branch in a worktree under `~/source/workt
 |---|---|---|---|---|---|
 | 1 | WP-SEED-1 | Copy the host link from Quill with provenance | here | — | Done |
 | 1 | WP-SEED-2 | Build the seeded layout: paths, crate names, `make validate`, the same `HOSTLINK.EXE` bytes, CI files | here | WP-SEED-1 | Done |
-| 1 | WP-KIT-1 | The sound card's telemetry in Diagnostics and the Muted in the PC badge (page only) | Quill | Quill pull request 198 (stacked on it until it merges) | Running |
+| 1 | WP-KIT-1 | The sound card's telemetry in Diagnostics and the Muted in the PC badge (page only) | Quill | Quill pull request 198 (stacked on it until it merges) | Done: Quill pull request 222, stacked on 198, open |
 | 2 | WP-KIT-2 | The capability model, the new channels in the specification, both codecs and the vectors, and the conformance sessions (the part of WP-HLG-2 the kit needs) | here | WP-SEED-2 | Running |
-| 2 | WP-DEMO-1 | The demo page and the headless v86 harness (Chromium and Firefox), the helper started from a disc in a restored ReactOS | here | WP-SEED-2 | Paused for a builder slot |
+| 2 | WP-DEMO-1 | The demo page and the headless v86 harness (Chromium and Firefox), the helper started from a disc in a restored ReactOS | here | WP-SEED-2 | Running |
 | — | WP-HLG-2b | The rest of WP-HLG-2: the `Transport` seam, `GuestClipboard`, `html` and `png`, the streaming lane | here | WP-KIT-2 | Later, with the Linux helper |
 | 3 | WP-KIT-3 | The helper's module loader, the broker and the budget | here | WP-KIT-2 | |
 | 4 | WP-KIT-4 | The audio channel: `HLAUDIO.DLL`, Keep in step, Play a test sound | here | WP-KIT-3 | |
