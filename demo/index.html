@@ -32,6 +32,23 @@
 					<h2 id="diag-title" data-text="diagnostics"></h2>
 					<dl class="rows" data-rows></dl>
 				</section>
+				<!-- kit: begin -->
+				<section class="panel" aria-labelledby="kit-title" data-kit hidden>
+					<h2 id="kit-title" data-kit-text="panel"></h2>
+					<div class="buttons">
+						<button type="button" data-kit-sound aria-pressed="false"></button>
+						<label class="volume"><span data-kit-text="volume"></span> <input type="range" min="0" max="100" value="70" data-kit-volume /></label>
+					</div>
+					<p class="badge-line">
+						<button type="button" class="badge" data-kit-badge hidden></button>
+						<span class="hint" data-kit-hint hidden></span>
+					</p>
+					<label class="switch"><input type="checkbox" data-kit-step disabled /> <span data-kit-text="step"></span></label>
+					<p class="note" data-kit-step-note></p>
+					<div class="buttons"><button type="button" data-kit-test data-kit-text="test"></button></div>
+					<p class="note" data-kit-test-note role="status"></p>
+				</section>
+				<!-- kit: end -->
 				<section class="panel" aria-labelledby="clip-title">
 					<h2 id="clip-title" data-text="clipboard"></h2>
 					<label for="clip-text" data-text="textLabel"></label>

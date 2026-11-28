@@ -224,6 +224,54 @@ button[data-eject] {
 	border-color: var(--copper);
 }
 
+/* kit: begin */
+.volume {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0;
+}
+
+.volume input {
+	width: 120px;
+}
+
+.badge-line {
+	margin: 8px 0 0;
+	min-height: 2em;
+}
+
+button.badge {
+	background: var(--copper-tint);
+	color: var(--copper);
+	border-color: var(--copper);
+}
+
+.hint {
+	color: var(--copper);
+}
+
+.switch {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 8px 0 0;
+	accent-color: var(--teal);
+}
+
+.switch:has(input:disabled) {
+	opacity: 0.6;
+}
+
+.rows [data-row="audio"] {
+	color: var(--teal);
+}
+
+.rows [data-row="pc"] {
+	color: var(--copper);
+}
+/* kit: end */
+
 button:disabled {
 	opacity: 0.5;
 	cursor: default;

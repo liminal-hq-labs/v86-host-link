@@ -107,10 +107,10 @@ A receiver keeps the bytes of the open message for each channel. When the messag
 | `display` | `fit` | p>g | `w`, `h` u32: the stage's size in device pixels |
 | `display` | `modes` | g>p | `list`: the modes `EnumDisplaySettingsA` lists, `WxHxBPP` joined by commas |
 | `display` | `changed` | g>p | `w`, `h`, `bpp` u32 |
-| `audio` | `devices` | g>p | `out`, `in`, `mixers` u32 (counts), [`outname`, `inname`: the first device's name], [`driver`: `MAJOR.MINOR`] |
-| `audio` | `mixer` | g>p | [`master`, `wave`, `mic`, `rec`: percent, 0 to 100], [`mastermute`, `wavemute`, `micmute`: `0` or `1`], [`lines` u32: how many lines the mixer has, `0` for an empty one], `source` (`user` or `self`) |
-| `audio` | `set` | p>g | [`master`: percent], [`mastermute`: `0` or `1`]; answered with `mixer` (`source=self`) or `ctl op=error code=refused`. Needs the feature `audio-set` |
-| `audio` | `play` | p>g | `sound`: `test` (a 1 kHz tone of 1 s at 22,050 Hz the helper makes in memory) or a system sound (`asterisk`, `exclamation`, `hand`). Needs the feature `audio-play` |
+| `audio` | `devices` | g>p | `out`, `in`, `mixers` u32 (counts), [`outname`, `inname`: the first device's name], [`driver`: `MAJOR.MINOR` of the output driver] |
+| `audio` | `mixer` | g>p | [`master`, `wave`, `mic`, `rec`: percent of the mixer's own range, 0 to 100; the page applies any taper between its slider and these], [`mastermute`, `wavemute`, `micmute`: `0` or `1`], [`lines` u32: how many lines the mixer has, `0` for an empty one], `source` (`user` or `self`) |
+| `audio` | `set` | p>g | [`master`: percent of the mixer's own range], [`mastermute`: `0` or `1`], [`wavemute`: `0` or `1`]; at least one; answered with `mixer` (`source=self`) or `ctl op=error code=refused` (no mixer, or no such control). Needs the feature `audio-set` |
+| `audio` | `play` | p>g | `sound`: `test` (a 1 kHz tone of 1 s at 22,050 Hz, 16-bit stereo, which the helper makes in memory: an AC'97 driver opens only stereo) or a system sound (`asterisk`, `exclamation`, `hand`). Needs the feature `audio-play` |
 | `audio` | `played` | g>p | `sound`, `ok` (`0` or `1`) |
 | `audio` | `host` | p>g | `output` (`on`, `off`, `suspended` or `muted`), `mic` (`off`, `on`, `denied` or `unavailable`), `volume`: percent |
 | `audio` | `stats` | p>g | `frames` u32 (frames the page has played since the card started), `underruns` u32, `rate` u32 (Hz), [`pitch` u32: the tone's measured frequency in Hz]. Sent only while the guest's sound card window is open, at most twice a second |
@@ -275,7 +275,7 @@ v86's serial line is lossless, so an error means a bug or a second writer on the
 
 ## The page's package
 
-`page/` has the same parser, encoders, reassembly and `Credit` in TypeScript (`frame.ts`, `message.ts`, `flow.ts`), and `link.ts`, which adds `hello` and its retry, the per-channel send queues in priority order, the error replies and the statistics. `caps.ts` has `parseCaps`, `formatCaps`, `hasChannel`, `channelVersion`, `hasFeature` and `negotiate`; the link's `hello` lists the `caps` option (default `clip,file,time,display`), `setCaps` changes it and sends a new `hello`, and `stats()` shows the peer's tokens parsed (`peer.parsed`) and its `mods`. `attach(emulator)` joins a `Link` to v86's COM1. The clipboard (`src/clip/`: the state machine, RTF, DIB and the browser's clipboard) is in it too; files, time and display are not yet; the kit's channels are the glue's to use through `send` and the `message` event.
+`page/` has the same parser, encoders, reassembly and `Credit` in TypeScript (`frame.ts`, `message.ts`, `flow.ts`), and `link.ts`, which adds `hello` and its retry, the per-channel send queues in priority order, the error replies and the statistics. `caps.ts` has `parseCaps`, `formatCaps`, `hasChannel`, `channelVersion`, `hasFeature` and `negotiate`; the link's `hello` lists the `caps` option (default `clip,file,time,display`), `setCaps` changes it and sends a new `hello`, and `stats()` shows the peer's tokens parsed (`peer.parsed`) and its `mods`. `attach(emulator)` joins a `Link` to v86's COM1. The clipboard (`src/clip/`: the state machine, RTF, DIB and the browser's clipboard) is in it too; files, time and display are not yet; the kit's channels are the glue's to use through `send` and the `message` event. `audio.ts` has the `audio` channel's shapes and nothing else: `setFields`, `playFields`, `hostFields` and `statsFields` write the page's four messages, `parseDevices`, `parseMixer` and `parsePlayed` read the guest's three; it knows no sound card and no taper.
 
 ## The shared vectors
 

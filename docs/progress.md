@@ -2,6 +2,12 @@
 
 Newest first. Each entry says what is done, where its evidence is (`~/Documents/Liminal HQ/v86-host-link/`) and what is next.
 
+## 2026-11-28 — Phase 3: the audio channel
+
+- **Done.** WP-KIT-4 (the audio channel): `HLAUDIO.DLL` (8,192 bytes of 8 KiB; `devices`, `mixer` with `source=user` and `self`, `set`, `play`, `played`; no polling), `page/src/audio.ts` (page module 38,048 bytes, +1,549), the demo's Audio rows, Keep in step, the badge button and Play a test sound (`demo/kit.js`, `demo/rules.js`), `docs/audio-probe.md`. Checked: `make validate`, the Wine `audio` scenario (14 checks, no audio driver), `check-audio.ts` 28 of 28 in Chromium 156 and Firefox, `check-demo.ts` 14 of 14 in both, the rules' 1,000 seeded sequences.
+- **Found.** The mixer is not empty and drives the codec; the driver is linear in decibels, so the page owns the taper; the tone must be stereo; the demo's policy had to allow `blob:` scripts or the card falls back to a script processor and ReactOS replays a sound for 15 s.
+- **Next.** The tray tool (WP-KIT-6) and power, system and log (WP-KIT-5).
+
 ## 2026-11-28 — Phase 2: the link end to end in a guest
 
 - **Done.** WP-DEMO-1: `demo/` is a static page (Patch cable palette) that restores a v86 machine, attaches the page library and shows the *Link* row, clipboard buttons and Insert disc; `make e2e` restores Quill's staged ReactOS 0.4.16 desktop in headless Chromium 156 and Firefox 159, inserts a CD built from this repository's `HOSTLINK.EXE` (as `D:`; a floppy as `A:` works too), starts it through Win+R, and passes 11 of 11 checks in each: the link up with `HOSTLINK/0.1.0`, the page's text pasted into Notepad, Notepad's copy back byte for byte, an RTF offer, zero link errors, no request off `127.0.0.1`, nothing sent before the guest spoke. Evidence: `phase-2-demo/`.
