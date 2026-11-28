@@ -31,4 +31,18 @@ xorriso -as mkisofs -quiet -J -r -V HOSTLINK -o "$out/HOSTLINK.ISO" "$stage"
 rm -f "$out/HOSTLINK.IMG"
 mformat -C -f 1440 -v HOSTLINK -i "$out/HOSTLINK.IMG" ::
 mcopy -i "$out/HOSTLINK.IMG" "$stage"/* ::
+# sys: begin
+# The system media (HOSTLINKS.ISO and HOSTLINKS.IMG): the product's modules for the system, power and log channels (HLSYS.DLL, HLPOWER.DLL, HLLOG.DLL) and
+# no test module. HLSYS.DLL and HLTEST.DLL both serve `sys`; the loader takes the first on its list, which is HLSYS, so HLTEST is refused on a disc that has
+# both. The test media above keep HLTEST for the checks that need its fixed answer, and these keep the product's modules for check-sys.ts.
+if [ -f "$dist/HLSYS.DLL" ]; then
+	sys_stage="$(mktemp -d)"
+	trap 'rm -rf "$stage" "$sys_stage"' EXIT
+	cp "$dist/HOSTLINK.EXE" "$dist/HLCLIP.EXE" "$dist/HLSYS.DLL" "$dist/HLPOWER.DLL" "$dist/HLLOG.DLL" "$sys_stage/"
+	xorriso -as mkisofs -quiet -J -r -V HOSTLINKS -o "$out/HOSTLINKS.ISO" "$sys_stage"
+	rm -f "$out/HOSTLINKS.IMG"
+	mformat -C -f 1440 -v HOSTLINKS -i "$out/HOSTLINKS.IMG" ::
+	mcopy -i "$out/HOSTLINKS.IMG" "$sys_stage"/* ::
+fi
+# sys: end
 ls -l "$out"
