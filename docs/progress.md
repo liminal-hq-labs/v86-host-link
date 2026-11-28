@@ -2,6 +2,12 @@
 
 Newest first. Each entry says what is done, where its evidence is (`~/Documents/Liminal HQ/v86-host-link/`) and what is next.
 
+## 2026-11-28 — Phase 3: channel modules and the broker
+
+- **Done.** WP-KIT-3: `crates/hostlink-modabi` (the module contract, layouts tested); the pinned runtime builds in the Win32 workspace with `hostlink-modabi` (its local changes in `PROVENANCE.md`); `HOSTLINK.EXE` loads `HLAUDIO.DLL`, `HLSYS.DLL` and `HLTEST.DLL` from beside itself, lists their channels in `caps` and names them in `mods`, routes messages to them, and serves up to four window tools by `WM_COPYDATA`; a test module `HLTEST.DLL` and a test client `HLBRK.EXE`. The helper repeats its `hello` until a page answers (HL-22), which ends the 5 s wait seen in WP-DEMO-1. Wine (with the test-only `wine-poll` feature): 28 of 28 module and broker checks, 34 sessions pass and 3 are skipped; ReactOS in v86: 14 of 14 in Chromium and in Firefox, with `HLTEST.DLL` loaded from the CD and answering `sys get`. Evidence: `phase-3-modules/`.
+- **Over budget.** `HOSTLINK.EXE` is 33,792 bytes, not the plan's 26 KiB: the loader and the broker cost 9.7 KB, not about 3.5. The budget is 34 KiB (WIN-2, an owner decision); WP-SIZE-1 may win some back later.
+- **Next.** WP-KIT-4 (audio) and WP-KIT-7a (the setup and the CD) are running; WP-KIT-5 (power, sys, log) follows.
+
 ## 2026-11-28 — Phase 2: the link end to end in a guest
 
 - **Done.** WP-DEMO-1: `demo/` is a static page (Patch cable palette) that restores a v86 machine, attaches the page library and shows the *Link* row, clipboard buttons and Insert disc; `make e2e` restores Quill's staged ReactOS 0.4.16 desktop in headless Chromium 156 and Firefox 159, inserts a CD built from this repository's `HOSTLINK.EXE` (as `D:`; a floppy as `A:` works too), starts it through Win+R, and passes 11 of 11 checks in each: the link up with `HOSTLINK/0.1.0`, the page's text pasted into Notepad, Notepad's copy back byte for byte, an RTF offer, zero link errors, no request off `127.0.0.1`, nothing sent before the guest spoke. Evidence: `phase-2-demo/`.
