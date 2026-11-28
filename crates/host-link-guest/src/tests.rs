@@ -1316,6 +1316,8 @@ fn with_sys_module(
 	helper.on_bytes(&hello_with(&mut page, Some(page_caps)), &mut clip, 1000);
 	drain(&mut helper, &mut clip, &mut port);
 	port.messages();
+	// The modules' `link` task for that hello is the shell's, not these tests'.
+	assert_eq!(tasks(&mut helper).len(), 1);
 	f(&mut helper, &mut clip, &mut port, &mut page);
 }
 
@@ -1406,15 +1408,20 @@ fn a_module_is_refused_for_the_reasons_the_helper_logs_and_nothing_changes() {
 #[test]
 fn the_most_modules_and_the_caps_limit_refuse_a_module() {
 	let mut modules = Modules::new();
+	// Six slots: the kit's five channels (the pointer's module too) and one spare, which a second module for a channel cannot use.
+	assert_eq!(crate::modules::MAX_MODULES, 6);
 	for (stem, name) in [
 		(&b"A"[..], &b"audio"[..]),
 		(b"B", b"power"),
 		(b"C", b"sys"),
 		(b"D", b"log"),
+		(b"E", b"pointer"),
 	] {
 		assert!(modules.add(stem, name, 1, b"").is_ok());
 	}
-	assert_eq!(modules.add(b"E", b"pointer", 1, b""), Err(Refusal::NoRoom));
+	assert_eq!(modules.count(), 5);
+	assert_eq!(modules.add(b"F", b"sys", 1, b""), Err(Refusal::Duplicate));
+	assert_eq!(modules.count(), 5);
 }
 
 #[test]
@@ -2032,4 +2039,286 @@ fn the_helper_keeps_six_boot_lines_for_the_page_and_drops_the_rest() {
 	assert_eq!(lines.len(), 6);
 	assert_eq!(lines[0], "HLMOD0.DLL: MISSING");
 	assert_eq!(lines[5], "HLMOD5.DLL: MISSING");
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Modules hear the link, the broker keeps the card's last state, and a subscriber is let go patiently
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+use crate::broker::MAX_STRIKES;
+use hostlink_modabi::{LINK_DOWN, LINK_UP};
+
+/// The `link` tasks in what the helper queued: the state and the caps the modules are told.
+fn links(queued: &[(Task, Vec<u8>)]) -> Vec<(u32, String)> {
+	queued
+		.iter()
+		.filter(|(task, _)| task.kind == TaskKind::Link)
+		.map(|(task, body)| (task.id, String::from_utf8_lossy(body).to_string()))
+		.collect()
+}
+
+#[test]
+fn the_modules_hear_each_hello_with_the_pages_caps_and_the_link_going_down() {
+	let mut rig = Rig::new();
+	let mut helper = rig.kit_helper();
+	let mut clip = FakeClip::new();
+	let mut page = Page { next: 0 };
+	helper.add_module(b"HLAUDIO", b"audio", 1, b"").unwrap();
+	helper.start(&mut clip);
+	assert!(links(&tasks(&mut helper)).is_empty());
+	helper.on_bytes(&hello_with(&mut page, Some("clip,audio")), &mut clip, 1000);
+	assert_eq!(
+		links(&tasks(&mut helper)),
+		[(LINK_UP, "clip,audio".to_string())]
+	);
+	// The page switches Audio off: a new hello without it. The module hears that too, with the caps as they are now.
+	helper.on_bytes(&hello_with(&mut page, Some("clip")), &mut clip, 1100);
+	assert_eq!(links(&tasks(&mut helper)), [(LINK_UP, "clip".to_string())]);
+	// And on again.
+	helper.on_bytes(&hello_with(&mut page, Some("clip,audio")), &mut clip, 1200);
+	assert_eq!(
+		links(&tasks(&mut helper)),
+		[(LINK_UP, "clip,audio".to_string())]
+	);
+	helper.on_bytes(
+		&page.message(Channel::Ctl, "bye", &[], &[]),
+		&mut clip,
+		2000,
+	);
+	assert_eq!(links(&tasks(&mut helper)), [(LINK_DOWN, String::new())]);
+}
+
+#[test]
+fn a_hello_with_no_caps_tells_the_modules_the_first_pages_four_channels() {
+	let mut rig = Rig::new();
+	let mut helper = rig.kit_helper();
+	let mut clip = FakeClip::new();
+	let mut page = Page { next: 0 };
+	helper.add_module(b"HLSYS", b"sys", 1, b"").unwrap();
+	helper.start(&mut clip);
+	tasks(&mut helper);
+	helper.on_bytes(&hello_with(&mut page, None), &mut clip, 1000);
+	assert_eq!(
+		links(&tasks(&mut helper)),
+		[(LINK_UP, "clip,file,time,display".to_string())]
+	);
+}
+
+#[test]
+fn a_page_of_a_newer_protocol_leaves_the_modules_with_the_link_down() {
+	let mut rig = Rig::new();
+	let mut helper = rig.kit_helper();
+	let mut clip = FakeClip::new();
+	let mut page = Page { next: 0 };
+	helper.add_module(b"HLSYS", b"sys", 1, b"").unwrap();
+	helper.start(&mut clip);
+	helper.on_bytes(&hello_with(&mut page, Some("clip,sys")), &mut clip, 1000);
+	tasks(&mut helper);
+	let newer = page.message(
+		Channel::Ctl,
+		"hello",
+		&[("proto", "2"), ("role", "page"), ("caps", "clip")],
+		&[],
+	);
+	helper.on_bytes(&newer, &mut clip, 1100);
+	assert_eq!(links(&tasks(&mut helper)), [(LINK_DOWN, String::new())]);
+}
+
+/// A kit helper with an audio module, joined by a page listing `page_caps`.
+fn with_audio_module(
+	rig: &mut Rig,
+	page_caps: &str,
+	f: impl FnOnce(&mut Helper<'_>, &mut FakeClip, &mut Page),
+) {
+	let mut helper = rig.kit_helper();
+	let mut clip = FakeClip::new();
+	let mut page = Page { next: 0 };
+	helper.add_module(b"HLAUDIO", b"audio", 1, b"").unwrap();
+	helper.start(&mut clip);
+	helper.on_bytes(&hello_with(&mut page, Some(page_caps)), &mut clip, 1000);
+	tasks(&mut helper);
+	f(&mut helper, &mut clip, &mut page);
+}
+
+fn devices(name: &str) -> Vec<u8> {
+	encoded(
+		"devices",
+		&[
+			("out", "1"),
+			("in", "1"),
+			("mixers", "1"),
+			("outname", name),
+		],
+		&[],
+	)
+}
+
+fn mixer(master: &str, source: &str) -> Vec<u8> {
+	encoded("mixer", &[("master", master), ("source", source)], &[])
+}
+
+/// The copies of the card's state a subscribe queued: the op, the way it went and the one field a test looks at.
+fn replayed(queued: &[(Task, Vec<u8>)]) -> Vec<(String, String, String)> {
+	queued
+		.iter()
+		.filter(|(task, _)| task.kind == TaskKind::Windows)
+		.filter_map(|(_, bytes)| {
+			let copy = body_of(bytes);
+			if copy.op != "msg" || copy.get("channel") != Some("audio") {
+				return None;
+			}
+			let inner = body_of(&copy.data);
+			let field = inner.get("outname").or(inner.get("master")).unwrap_or("");
+			Some((
+				inner.op.clone(),
+				copy.get("dir").unwrap_or("").to_string(),
+				field.to_string(),
+			))
+		})
+		.collect()
+}
+
+#[test]
+fn a_tool_that_subscribes_late_is_given_the_latest_devices_and_mixer() {
+	let mut rig = Rig::new();
+	with_audio_module(&mut rig, "clip,audio", |helper, _, _| {
+		assert_eq!(helper.module_send(b"audio", &devices("Card")), Status::Ok);
+		assert_eq!(
+			helper.module_send(b"audio", &mixer("40", "user")),
+			Status::Ok
+		);
+		assert_eq!(
+			helper.module_send(b"audio", &mixer("70", "self")),
+			Status::Ok
+		);
+		tasks(helper);
+		// A tool that wants `audio` gets its answer, the link, then the card and the mixer as the newest of each.
+		let queued = subscribe(helper, 0x70, "audio,ctl");
+		assert_eq!(body_of(&queued[0].1).op, "subscribed");
+		assert_eq!(body_of(&queued[1].1).op, "link");
+		assert_eq!(
+			replayed(&queued),
+			[
+				("devices".into(), "out".into(), "Card".into()),
+				("mixer".into(), "out".into(), "70".into())
+			]
+		);
+		// Only to that tool.
+		assert!(queued[2..].iter().all(|(task, _)| task.slots == 1));
+		// A tool that did not ask for `audio`, or asked for another channel, is given none of it.
+		let queued = subscribe(helper, 0x71, "ctl,sys");
+		assert!(replayed(&queued).is_empty());
+		assert_eq!(queued.len(), 2);
+	});
+}
+
+#[test]
+fn nothing_is_replayed_before_a_module_has_spoken_and_a_long_body_is_not_kept() {
+	let mut rig = Rig::new();
+	with_audio_module(&mut rig, "clip,audio", |helper, _, _| {
+		assert!(replayed(&subscribe(helper, 0x70, "audio")).is_empty());
+		// A body past the room is sent to the page but not kept; the earlier one stays.
+		assert_eq!(helper.module_send(b"audio", &devices("Card")), Status::Ok);
+		let long = "x".repeat(200);
+		assert_eq!(helper.module_send(b"audio", &devices(&long)), Status::Ok);
+		tasks(helper);
+		let queued = subscribe(helper, 0x71, "audio");
+		assert_eq!(
+			replayed(&queued),
+			[("devices".into(), "out".into(), "Card".into())]
+		);
+		// Other ops of the channel are never kept.
+		assert_eq!(
+			helper.module_send(b"audio", &encoded("played", &[("sound", "tone")], &[])),
+			Status::Ok
+		);
+		tasks(helper);
+		assert_eq!(replayed(&subscribe(helper, 0x72, "audio")).len(), 1);
+	});
+}
+
+#[test]
+fn what_a_module_says_while_the_page_is_not_listening_is_kept_and_shown_to_tools_not_sent() {
+	let mut rig = Rig::new();
+	// The page is up but did not list `audio`.
+	with_audio_module(&mut rig, "clip", |helper, _, _| {
+		let queued = subscribe(helper, 0x70, "audio");
+		assert!(replayed(&queued).is_empty());
+		assert_eq!(
+			helper.module_send(b"audio", &devices("Card")),
+			Status::Refused
+		);
+		assert_eq!(
+			helper.module_send(b"audio", &mixer("55", "self")),
+			Status::Refused
+		);
+		// The subscribed tool sees both as they happen.
+		let seen = replayed(&tasks(helper));
+		assert_eq!(
+			seen,
+			[
+				("devices".into(), "out".into(), "Card".into()),
+				("mixer".into(), "out".into(), "55".into())
+			]
+		);
+		// A message that is not the card's state is refused and shown to no one.
+		assert_eq!(
+			helper.module_send(b"audio", &encoded("played", &[], &[])),
+			Status::Refused
+		);
+		assert!(tasks(helper).is_empty());
+		// A tool that comes later is given them too.
+		assert_eq!(replayed(&subscribe(helper, 0x71, "audio")).len(), 2);
+	});
+}
+
+#[test]
+fn a_window_is_let_go_on_its_third_miss_in_a_row_and_a_taken_notice_starts_the_count_again() {
+	assert_eq!(MAX_STRIKES, 3);
+	let mut broker = Broker::new();
+	broker.subscribe(0x10, 1).unwrap();
+	broker.subscribe(0x20, 1).unwrap();
+	assert!(!broker.strike(0x10));
+	assert!(!broker.strike(0x10));
+	// One taken notice, and the two misses are forgotten.
+	broker.taken(0x10);
+	assert!(!broker.strike(0x10));
+	assert!(!broker.strike(0x10));
+	assert!(broker.strike(0x10));
+	assert_eq!(broker.slot_of(0x10), None);
+	// Another window's count is its own.
+	assert_eq!(broker.slot_of(0x20), Some(1));
+	assert!(!broker.strike(0x20));
+	// A window that is not there is not struck, and a new subscriber in a freed slot starts clean.
+	assert!(!broker.strike(0x99));
+	broker.taken(0x99);
+	assert_eq!(broker.subscribe(0x30, 1), Ok(0));
+	assert!(!broker.strike(0x30));
+	assert!(!broker.strike(0x30));
+	// Subscribing again (the tray's safety net) clears the count too.
+	broker.subscribe(0x30, 1).unwrap();
+	assert!(!broker.strike(0x30));
+	assert!(!broker.strike(0x30));
+	assert!(broker.strike(0x30));
+}
+
+#[test]
+fn the_helper_drops_a_subscriber_that_is_gone_at_once_and_a_slow_one_on_the_third_miss() {
+	let mut rig = Rig::new();
+	let mut helper = rig.kit_helper();
+	let mut clip = FakeClip::new();
+	helper.start(&mut clip);
+	subscribe(&mut helper, 0x40, "ctl");
+	subscribe(&mut helper, 0x41, "ctl");
+	assert_eq!(helper.subscribers(), 2);
+	assert!(!helper.subscriber_missed(0x40));
+	helper.subscriber_took(0x40);
+	assert!(!helper.subscriber_missed(0x40));
+	assert!(!helper.subscriber_missed(0x40));
+	assert_eq!(helper.subscribers(), 2);
+	assert!(helper.subscriber_missed(0x40));
+	assert_eq!(helper.subscribers(), 1);
+	// A window that is gone is dropped by the shell with no count.
+	helper.drop_subscriber(0x41);
+	assert_eq!(helper.subscribers(), 0);
 }

@@ -34,7 +34,7 @@ use host_link_wire::{
 	encode_message, encode_packet, Body, BodyWriter, Channel, ErrorCode, Event, Mux, Output,
 	Parser, MAX_PAYLOAD, PROTO,
 };
-use hostlink_modabi::Status;
+use hostlink_modabi::{Status, LINK_DOWN, LINK_UP};
 use modules::{module_channel, Modules, Refusal};
 
 /// The name `hello` gives the helper.
@@ -69,6 +69,9 @@ const JOBS: usize = 8;
 const INNER: usize = 1_152;
 /// The room for work waiting for the shell (a message for a module, a copy for a window).
 const QUEUE: usize = 3_072;
+/// The room for the last `audio devices` and the last `audio mixer` a module sent, which a tool that subscribes later is given (a body is
+/// about 100 bytes and its notice 50 more; a longer one is not kept).
+const STATE_ROOM: usize = 224;
 /// What precedes each queued entry: kind, channel, slots, a pad byte, a u32 and a u16 length.
 const ENTRY_HEAD: usize = 10;
 /// Lines of the helper's own log kept until a page that listed `log` is there.
@@ -222,6 +225,9 @@ struct State {
 	broker: Broker,
 	/// The page's `caps` as it wrote them, for `op=link`.
 	page_text: CapsBuf,
+	/// The last `audio devices` and `audio mixer` body a module sent (whether or not the page could take it), and their lengths.
+	last: [[u8; STATE_ROOM]; 2],
+	last_len: [u8; 2],
 	queue: [u8; QUEUE],
 	q_head: usize,
 	q_len: usize,
@@ -240,6 +246,9 @@ pub enum TaskKind {
 	Windows,
 	/// Send the body to the one window `id`, which may not be subscribed (a reply to a request).
 	Window,
+	/// Tell every loaded module the link changed: `id` is [`hostlink_modabi::LINK_UP`] or `LINK_DOWN` and the body is the page's `caps`
+	/// as it wrote them (empty when down). A module that has no `link` entry is skipped.
+	Link,
 }
 
 /// A piece of work for the shell. The body was copied to the buffer `next_task` was given, `len` bytes of it.
@@ -323,6 +332,8 @@ impl<'a> Helper<'a> {
 				modules: Modules::new(),
 				broker: Broker::new(),
 				page_text: CapsBuf::new(),
+				last: [[0; STATE_ROOM]; 2],
+				last_len: [0; 2],
 				queue: [0; QUEUE],
 				q_head: 0,
 				q_len: 0,
@@ -395,10 +406,27 @@ impl<'a> Helper<'a> {
 	/// page listed it (HL-16); [`Status::Corrupt`] for bytes that are not a body; [`Status::TooLarge`] when the queue cannot take it now.
 	pub fn module_send(&mut self, channel: &[u8], body: &[u8]) -> Status {
 		let channel = Channel::from_name(channel);
-		if !self.st.modules.owns(channel)
-			|| !self.st.session
-			|| !self.st.page.has_channel(channel, 1)
-		{
+		if !self.st.modules.owns(channel) {
+			return Status::Refused;
+		}
+		// The card's state (`audio devices`, `audio mixer`) is kept for a tool that subscribes later and shown to the tools even when the page
+		// is not listening.
+		let keep = if channel == Channel::Audio {
+			if body.starts_with(b"op=devices\n") {
+				Some(0)
+			} else if body.starts_with(b"op=mixer\n") {
+				Some(1)
+			} else {
+				None
+			}
+		} else {
+			None
+		};
+		let slots = self.st.broker.slots_for(channel);
+		if !self.st.session || !self.st.page.has_channel(channel, 1) {
+			if keep.is_some() {
+				self.st.tap_slots(channel, b"out", body, slots, keep);
+			}
 			return Status::Refused;
 		}
 		if Body::parse(body).is_err() {
@@ -407,7 +435,7 @@ impl<'a> Helper<'a> {
 		if !self.st.queue_small(channel, body) {
 			return Status::TooLarge;
 		}
-		self.st.tap(channel, b"out", body, 0);
+		self.st.tap_slots(channel, b"out", body, slots, keep);
 		Status::Ok
 	}
 
@@ -455,9 +483,19 @@ impl<'a> Helper<'a> {
 		self.st.broker.window(slot)
 	}
 
-	/// Takes a window off the broker (it is gone, or did not answer).
+	/// Takes a window off the broker (it is gone).
 	pub fn drop_subscriber(&mut self, window: u32) {
 		self.st.broker.unsubscribe(window);
+	}
+
+	/// A notice to the window was not taken in time: it is dropped on the third miss in a row ([`broker::MAX_STRIKES`]). Whether it was.
+	pub fn subscriber_missed(&mut self, window: u32) -> bool {
+		self.st.broker.strike(window)
+	}
+
+	/// A notice to the window was taken: its run of misses ends.
+	pub fn subscriber_took(&mut self, window: u32) {
+		self.st.broker.taken(window);
 	}
 
 	/// How many windows are subscribed.
@@ -649,6 +687,38 @@ fn compose<'o>(
 }
 
 /// Writes `body` again into `out` (the codec does not keep the bytes a body came from) and returns what was written.
+/// Appends one entry to the shell's queue (`kind` as `TaskKind` numbers it, 0xFF for no channel); a full queue counts the message as lost.
+#[allow(clippy::too_many_arguments)]
+fn enqueue(
+	queue: &mut [u8],
+	q_len: &mut usize,
+	lost: &mut u32,
+	kind: u8,
+	channel: u8,
+	slots: u8,
+	id: u32,
+	bytes: &[u8],
+) {
+	let at = *q_len;
+	let end = at + ENTRY_HEAD + bytes.len();
+	let Some(room) = queue.get_mut(at..end) else {
+		*lost += 1;
+		return;
+	};
+	let [i0, i1, i2, i3] = id.to_le_bytes();
+	let [l0, l1] = (bytes.len() as u16).to_le_bytes();
+	let (head, rest) = room.split_at_mut(ENTRY_HEAD);
+	head.copy_from_slice(&[kind, channel, slots, 0, i0, i1, i2, i3, l0, l1]);
+	rest.copy_from_slice(bytes);
+	*q_len = end;
+}
+
+/// A message wrapped as a broker notice: `op=msg`, the channel, the way it went, and the message as the data.
+fn wrapped<'o>(out: &'o mut [u8], channel: Channel, dir: &[u8], inner: &[u8]) -> Option<&'o [u8]> {
+	let pairs: [(&[u8], &[u8]); 2] = [(b"channel", channel.name().as_bytes()), (b"dir", dir)];
+	compose(out, b"msg", &pairs, inner)
+}
+
 fn copy_body<'o>(body: &Body<'_>, out: &'o mut [u8]) -> Option<&'o [u8]> {
 	let mut w = BodyWriter::new(out, body.op()).ok()?;
 	for (key, value) in body.fields().skip(1) {
@@ -998,14 +1068,78 @@ impl State {
 	/// windows subscribed to the channel, `except` the slots named.
 	fn tap(&mut self, channel: Channel, dir: &[u8], inner: &[u8], except: u8) {
 		let slots = self.broker.slots_for(channel) & !except;
-		if slots == 0 {
+		self.tap_slots(channel, dir, inner, slots, None);
+	}
+
+	/// As `tap`, for the slots named. `keep` (0 for `audio devices`, 1 for `audio mixer`) also keeps the notice as the newest of its kind, for a
+	/// tool that subscribes later; one too long for the room is not kept and the earlier stays.
+	fn tap_slots(
+		&mut self,
+		channel: Channel,
+		dir: &[u8],
+		inner: &[u8],
+		slots: u8,
+		keep: Option<usize>,
+	) {
+		if slots == 0 && keep.is_none() {
 			return;
 		}
 		let mut wrapper = [0u8; INNER + 96];
-		let pairs: [(&[u8], &[u8]); 2] = [(b"channel", channel.name().as_bytes()), (b"dir", dir)];
-		if let Some(bytes) = compose(&mut wrapper, b"msg", &pairs, inner) {
+		let Some(bytes) = wrapped(&mut wrapper, channel, dir, inner) else {
+			return;
+		};
+		if let (Some(which), Some(len)) =
+			(keep, keep.and_then(|which| self.last_len.get_mut(which)))
+		{
+			if let Some(room) = self
+				.last
+				.get_mut(which)
+				.and_then(|room| room.get_mut(..bytes.len()))
+			{
+				room.copy_from_slice(bytes);
+				*len = bytes.len() as u8;
+			}
+		}
+		if slots != 0 {
 			self.push_task(TaskKind::Windows, None, slots, 0, bytes);
 		}
+	}
+
+	/// What a tool that has just subscribed to `audio` in `slots` is given: the newest `devices` and `mixer`, as the copies it would have seen.
+	fn replay_audio(&mut self, slots: u8) {
+		for which in 0..2 {
+			let len = usize::from(self.last_len.get(which).copied().unwrap_or(0));
+			if let Some(bytes) = self
+				.last
+				.get(which)
+				.and_then(|room| room.get(..len))
+				.filter(|bytes| !bytes.is_empty())
+			{
+				enqueue(
+					&mut self.queue,
+					&mut self.q_len,
+					&mut self.counters.lost,
+					1,
+					0xFF,
+					slots,
+					0,
+					bytes,
+				);
+			}
+		}
+	}
+
+	/// Tells the modules the link changed: up with the page's `caps` (a new `hello`, whatever it lists), or down.
+	fn link_modules(&mut self) {
+		if self.modules.count() == 0 {
+			return;
+		}
+		let (state, caps) = if self.session {
+			(LINK_UP, self.page_text)
+		} else {
+			(LINK_DOWN, CapsBuf::new())
+		};
+		self.push_task(TaskKind::Link, None, 0, state, caps.as_bytes());
 	}
 
 	fn push_task(
@@ -1016,24 +1150,23 @@ impl State {
 		id: u32,
 		bytes: &[u8],
 	) {
-		let at = self.q_len;
-		let end = at + ENTRY_HEAD + bytes.len();
-		let Some(room) = self.queue.get_mut(at..end) else {
-			self.counters.lost += 1;
-			return;
-		};
 		let kind = match kind {
 			TaskKind::Module => 0u8,
 			TaskKind::Windows => 1,
 			TaskKind::Window => 2,
+			TaskKind::Link => 3,
 		};
-		let [i0, i1, i2, i3] = id.to_le_bytes();
-		let [l0, l1] = (bytes.len() as u16).to_le_bytes();
 		let channel = channel.map_or(0xFF, |index| index as u8);
-		let (head, rest) = room.split_at_mut(ENTRY_HEAD);
-		head.copy_from_slice(&[kind, channel, slots, 0, i0, i1, i2, i3, l0, l1]);
-		rest.copy_from_slice(bytes);
-		self.q_len = end;
+		enqueue(
+			&mut self.queue,
+			&mut self.q_len,
+			&mut self.counters.lost,
+			kind,
+			channel,
+			slots,
+			id,
+			bytes,
+		);
 	}
 
 	fn next_task(&mut self, out: &mut [u8]) -> Option<Task> {
@@ -1058,6 +1191,7 @@ impl State {
 			let kind = match kind {
 				0 => TaskKind::Module,
 				1 => TaskKind::Windows,
+				3 => TaskKind::Link,
 				_ => TaskKind::Window,
 			};
 			let channel = Channel::PRIORITY
@@ -1123,7 +1257,11 @@ impl State {
 				match self.broker.subscribe(from, mask) {
 					Ok(slot) => {
 						self.reply(from, b"subscribed", None);
-						self.link_notice(1 << slot);
+						let slots = 1u8 << slot;
+						self.link_notice(slots);
+						if mask & (1u16 << Channel::Audio.index().unwrap_or(15)) != 0 {
+							self.replay_audio(slots);
+						}
 					}
 					Err(_) => self.reply(from, b"error", Some(b"full")),
 				}
@@ -1243,6 +1381,7 @@ impl State {
 					self.queue_error(ErrorCode::Version, id);
 					let all = self.broker.all_slots();
 					self.link_notice(all);
+					self.link_modules();
 					return;
 				}
 				self.session = true;
@@ -1253,6 +1392,7 @@ impl State {
 				self.flush_boot();
 				let all = self.broker.all_slots();
 				self.link_notice(all);
+				self.link_modules();
 			}
 			b"pause" | b"resume" => {
 				if body.get(b"channel") == Some(b"clip") {
@@ -1265,6 +1405,7 @@ impl State {
 				self.clip_paused = false;
 				let all = self.broker.all_slots();
 				self.link_notice(all);
+				self.link_modules();
 			}
 			// `credit` is the page's to receive, not ours; anything else is not understood.
 			b"credit" => {}

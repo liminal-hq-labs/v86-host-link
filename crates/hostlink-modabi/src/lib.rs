@@ -45,7 +45,7 @@ use core::mem::size_of;
 /// The interface's major version. The helper refuses a module with another major, and the module a host with another.
 pub const ABI_MAJOR: u16 = 1;
 /// The interface's minor version. A newer minor is accepted; only what the receiver knows is used.
-pub const ABI_MINOR: u16 = 0;
+pub const ABI_MINOR: u16 = 1;
 
 /// The extension of a module file, with the dot. Stems are `HLAUDIO`, `HLSYS` and so on; never a version digit.
 pub const EXTENSION: &str = ".DLL";
@@ -259,9 +259,20 @@ pub type TickFn = unsafe extern "C" fn(now_ms: u32) -> u32;
 /// `stop()`: the helper is ending (or the module is being let go). The module releases what it holds; the call is made once.
 pub type StopFn = unsafe extern "C" fn();
 
+/// `link(state, caps, len) -> status`: the page's side of the link changed. `state` is [`LINK_UP`] with the page's `caps` (as it wrote them,
+/// `len` bytes valid for this call) each time its `hello` arrives, so a module hears a page that turned its channel off and on again, or
+/// [`LINK_DOWN`] with no caps when the page said `bye` or the link ended. The status is ignored. Added in ABI minor 1: the helper calls it
+/// only when the table's `size` covers the entry, so a module built before it keeps loading.
+pub type LinkFn = unsafe extern "C" fn(state: u32, caps: *const u8, len: u32) -> u32;
+
+/// `link`'s `state` for a page that has said hello.
+pub const LINK_UP: u32 = 1;
+/// `link`'s `state` for a page that is gone.
+pub const LINK_DOWN: u32 = 0;
+
 /// What the module offers the helper. Each entry is a function pointer into the module's own image, so the table sits in writable memory
 /// the module fills at `HostLinkModuleStart`. Adding an entry at the end is a minor change; the helper reads `size` and calls only what
-/// is inside it.
+/// is inside it (so a table of [`TABLE_SIZE_BASE`] bytes, from before `link`, is whole).
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct ChanTableV1 {
@@ -277,9 +288,21 @@ pub struct ChanTableV1 {
 	pub tick: Option<TickFn>,
 	/// See [`StopFn`].
 	pub stop: Option<StopFn>,
+	/// See [`LinkFn`]. Present when `size` is at least [`TABLE_SIZE_LINK`].
+	pub link: Option<LinkFn>,
 }
 
+/// The table's length before `link` was added: a size, then five pointers.
+pub const TABLE_SIZE_BASE: usize = core::mem::offset_of!(ChanTableV1, link);
+/// The table's length with `link`: what a module of ABI minor 1 declares and the helper needs to call it.
+pub const TABLE_SIZE_LINK: usize = size_of::<ChanTableV1>();
+
 impl ChanTableV1 {
+	/// Whether a table declaring `size` bytes holds the `link` entry.
+	pub const fn has_link(size: u32) -> bool {
+		size as usize >= TABLE_SIZE_LINK
+	}
+
 	/// A table with no entries and `size` set.
 	pub const EMPTY: ChanTableV1 = ChanTableV1 {
 		size: size_of::<ChanTableV1>() as u32,
@@ -288,6 +311,7 @@ impl ChanTableV1 {
 		window: None,
 		tick: None,
 		stop: None,
+		link: None,
 	};
 }
 
@@ -330,7 +354,8 @@ pub struct HostV1 {
 // tests run on 64-bit machines, where the pointers are wider, so the sizes are checked where they apply.
 #[cfg(target_pointer_width = "32")]
 const _: () = assert!(
-	size_of::<ChanTableV1>() == 24
+	size_of::<ChanTableV1>() == 28
+		&& TABLE_SIZE_BASE == 24
 		&& size_of::<HostV1>() == 20
 		&& size_of::<Option<StartFn>>() == 4
 );

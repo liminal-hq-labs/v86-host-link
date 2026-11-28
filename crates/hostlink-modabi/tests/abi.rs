@@ -41,7 +41,7 @@ fn start_layout_is_20_bytes_with_fixed_offsets() {
 }
 
 #[test]
-fn table_layout_is_a_size_then_five_pointers() {
+fn table_layout_is_a_size_then_six_pointers() {
 	// 4 + 5 * 4 = 24 on the Windows target; the same shape with 8-byte pointers on the machine running the tests.
 	let first = round_up(4, PTR);
 	assert_eq!(offset_of!(ChanTableV1, size), 0);
@@ -50,10 +50,37 @@ fn table_layout_is_a_size_then_five_pointers() {
 	assert_eq!(offset_of!(ChanTableV1, window), first + 2 * PTR);
 	assert_eq!(offset_of!(ChanTableV1, tick), first + 3 * PTR);
 	assert_eq!(offset_of!(ChanTableV1, stop), first + 4 * PTR);
-	assert_eq!(size_of::<ChanTableV1>(), first + 5 * PTR);
+	assert_eq!(offset_of!(ChanTableV1, link), first + 5 * PTR);
+	assert_eq!(size_of::<ChanTableV1>(), first + 6 * PTR);
 	if PTR == 4 {
-		assert_eq!(size_of::<ChanTableV1>(), 24);
+		assert_eq!(size_of::<ChanTableV1>(), 28);
 	}
+}
+
+#[test]
+fn the_table_before_link_is_24_bytes_and_still_whole() {
+	// A module built against ABI minor 0 declares a table that ends after `stop`: 24 bytes on the Windows target, `link`'s offset anywhere.
+	let first = round_up(4, PTR);
+	assert_eq!(TABLE_SIZE_BASE, first + 5 * PTR);
+	assert_eq!(TABLE_SIZE_BASE, offset_of!(ChanTableV1, link));
+	assert_eq!(TABLE_SIZE_LINK, size_of::<ChanTableV1>());
+	if PTR == 4 {
+		assert_eq!(TABLE_SIZE_BASE, 24);
+		assert_eq!(TABLE_SIZE_LINK, 28);
+	}
+	// The helper calls `link` only when the declared size covers it, whatever the module's `link` field would read as.
+	assert!(!ChanTableV1::has_link(TABLE_SIZE_BASE as u32));
+	assert!(!ChanTableV1::has_link(0));
+	assert!(ChanTableV1::has_link(TABLE_SIZE_LINK as u32));
+	assert!(ChanTableV1::has_link(TABLE_SIZE_LINK as u32 + 8));
+	// Both sizes are at least the base table the loader requires.
+	const { assert!(TABLE_SIZE_LINK > TABLE_SIZE_BASE) };
+}
+
+#[test]
+fn the_link_states_are_down_zero_and_up_one() {
+	assert_eq!((LINK_DOWN, LINK_UP), (0, 1));
+	assert_eq!(ABI_MINOR, 1);
 }
 
 #[test]
@@ -92,6 +119,7 @@ fn constructors_set_their_own_sizes() {
 	assert_eq!(ChanStartV1::new(7).build_id, 7);
 	assert_eq!(ChanTableV1::EMPTY.size as usize, size_of::<ChanTableV1>());
 	assert!(ChanTableV1::EMPTY.start.is_none() && ChanTableV1::EMPTY.stop.is_none());
+	assert!(ChanTableV1::EMPTY.link.is_none());
 }
 
 #[test]
