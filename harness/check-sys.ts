@@ -121,7 +121,9 @@ try {
 		const openTimers = await kitTimers();
 		record("a-system-row-fills-while-open", fillMs !== null && /Windows|ReactOS/.test(row.os) && /HOSTLINK/.test(row.os) && /^up /.test(row.uptime) && /^memory \d+ of \d+ MiB free$/.test(row.memory) && /^clock \d{4}-\d\d-\d\d \d\d:\d\d:\d\d, UTC/.test(row.clock), { fillMs, row });
 		record("a-idle-shown-where-the-helper-lists-sys-cpu", up.peer.caps.includes("sys-cpu") ? /^idle \d+ %$/.test(row.idle) : row.idle === "no processor figure", { idle: row.idle, sysCpu: up.peer.caps.includes("sys-cpu") });
-		record("a-one-sys-get-a-second-while-open", gets.length >= 5 && gets.length <= 8 && gaps.every((gap: number) => gap >= 900), { requests: gets.length, gapsMs: gaps });
+		// The wait is longer under Firefox (SLOW), so the check is the rate: no two requests closer than 900 ms and a mean gap of one second.
+		const meanGap = gaps.length ? gaps.reduce((sum: number, gap: number) => sum + gap, 0) / gaps.length : 0;
+		record("a-one-sys-get-a-second-while-open", gets.length >= 5 && gaps.every((gap: number) => gap >= 900) && meanGap >= 950 && meanGap <= 1100, { requests: gets.length, gapsMs: gaps, meanGapMs: Math.round(meanGap) });
 		record("a-open-has-one-interval-of-1000-ms", openTimers.live === 1 && openTimers.ms[0] === 1000, openTimers);
 		await shot("a-02-panel-open-system", "panel");
 		const info = await page.evaluate(() => window.demo.log.filter((m: any) => m.channel === "sys" && m.op === "info").slice(-1)[0]?.fields ?? null);
