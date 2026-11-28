@@ -1,0 +1,102 @@
+{
+	"name": "error-malformed-body",
+	"description": "A clip get without its seq is a body the channel cannot use: `error code=malformed`.",
+	"spec": "Errors",
+	"requires": {
+		"channels": [
+			"clip"
+		]
+	},
+	"tags": [],
+	"steps": [
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": [
+					[
+						"proto",
+						"1"
+					],
+					[
+						"role",
+						"page"
+					],
+					[
+						"app",
+						"host-link/0.1.0"
+					],
+					[
+						"caps",
+						"clip,file,time,display"
+					],
+					[
+						"max",
+						"8388608"
+					]
+				]
+			}
+		},
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "clip",
+				"op": "get",
+				"fields": [
+					[
+						"fmt",
+						"text"
+					]
+				],
+				"id": 12
+			}
+		},
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "error",
+				"fields": {
+					"code": "malformed",
+					"id": "12"
+				}
+			}
+		}
+	]
+}

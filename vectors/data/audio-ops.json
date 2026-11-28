@@ -1,0 +1,296 @@
+{
+	"name": "audio-ops",
+	"description": "The audio channel: devices, mixer, set, play, played, host, stream and stats.",
+	"events": [
+		{
+			"kind": "packet",
+			"channel": "audio",
+			"id": 1,
+			"more": false,
+			"payload_hex": "6f703d646576696365730a6f75743d310a696e3d310a6d69786572733d310a6f75746e616d653d414327393720417564696f0a696e6e616d653d414327393720417564696f0a6472697665723d352e310a0a"
+		},
+		{
+			"kind": "packet",
+			"channel": "audio",
+			"id": 2,
+			"more": false,
+			"payload_hex": "6f703d6d697865720a6d61737465723d38300a776176653d3130300a6d69633d300a7265633d300a6d61737465726d7574653d300a776176656d7574653d300a6d69636d7574653d310a6c696e65733d360a736f757263653d757365720a0a"
+		},
+		{
+			"kind": "packet",
+			"channel": "audio",
+			"id": 3,
+			"more": false,
+			"payload_hex": "6f703d7365740a6d61737465723d35350a6d61737465726d7574653d300a0a"
+		},
+		{
+			"kind": "packet",
+			"channel": "audio",
+			"id": 4,
+			"more": false,
+			"payload_hex": "6f703d706c61790a736f756e643d746573740a0a"
+		},
+		{
+			"kind": "packet",
+			"channel": "audio",
+			"id": 5,
+			"more": false,
+			"payload_hex": "6f703d706c617965640a736f756e643d746573740a6f6b3d310a0a"
+		},
+		{
+			"kind": "packet",
+			"channel": "audio",
+			"id": 6,
+			"more": false,
+			"payload_hex": "6f703d686f73740a6f75747075743d6f6e0a6d69633d6f66660a766f6c756d653d37300a0a"
+		},
+		{
+			"kind": "packet",
+			"channel": "audio",
+			"id": 7,
+			"more": false,
+			"payload_hex": "6f703d73747265616d0a726174653d34343130300a666f726d61743d5331365f4c450a706572696f643d313032340a73746174653d52554e4e494e470a70726f6772616d3d61706c61790a0a"
+		},
+		{
+			"kind": "packet",
+			"channel": "audio",
+			"id": 8,
+			"more": false,
+			"payload_hex": "6f703d73746174730a6672616d65733d32323035300a756e64657272756e733d300a726174653d32323035300a70697463683d313030300a0a"
+		}
+	],
+	"messages": [
+		{
+			"kind": "message",
+			"channel": "audio",
+			"id": 1,
+			"op": "devices",
+			"fields": [
+				[
+					"op",
+					"devices"
+				],
+				[
+					"out",
+					"1"
+				],
+				[
+					"in",
+					"1"
+				],
+				[
+					"mixers",
+					"1"
+				],
+				[
+					"outname",
+					"AC'97 Audio"
+				],
+				[
+					"inname",
+					"AC'97 Audio"
+				],
+				[
+					"driver",
+					"5.1"
+				]
+			],
+			"data_hex": ""
+		},
+		{
+			"kind": "message",
+			"channel": "audio",
+			"id": 2,
+			"op": "mixer",
+			"fields": [
+				[
+					"op",
+					"mixer"
+				],
+				[
+					"master",
+					"80"
+				],
+				[
+					"wave",
+					"100"
+				],
+				[
+					"mic",
+					"0"
+				],
+				[
+					"rec",
+					"0"
+				],
+				[
+					"mastermute",
+					"0"
+				],
+				[
+					"wavemute",
+					"0"
+				],
+				[
+					"micmute",
+					"1"
+				],
+				[
+					"lines",
+					"6"
+				],
+				[
+					"source",
+					"user"
+				]
+			],
+			"data_hex": ""
+		},
+		{
+			"kind": "message",
+			"channel": "audio",
+			"id": 3,
+			"op": "set",
+			"fields": [
+				[
+					"op",
+					"set"
+				],
+				[
+					"master",
+					"55"
+				],
+				[
+					"mastermute",
+					"0"
+				]
+			],
+			"data_hex": ""
+		},
+		{
+			"kind": "message",
+			"channel": "audio",
+			"id": 4,
+			"op": "play",
+			"fields": [
+				[
+					"op",
+					"play"
+				],
+				[
+					"sound",
+					"test"
+				]
+			],
+			"data_hex": ""
+		},
+		{
+			"kind": "message",
+			"channel": "audio",
+			"id": 5,
+			"op": "played",
+			"fields": [
+				[
+					"op",
+					"played"
+				],
+				[
+					"sound",
+					"test"
+				],
+				[
+					"ok",
+					"1"
+				]
+			],
+			"data_hex": ""
+		},
+		{
+			"kind": "message",
+			"channel": "audio",
+			"id": 6,
+			"op": "host",
+			"fields": [
+				[
+					"op",
+					"host"
+				],
+				[
+					"output",
+					"on"
+				],
+				[
+					"mic",
+					"off"
+				],
+				[
+					"volume",
+					"70"
+				]
+			],
+			"data_hex": ""
+		},
+		{
+			"kind": "message",
+			"channel": "audio",
+			"id": 7,
+			"op": "stream",
+			"fields": [
+				[
+					"op",
+					"stream"
+				],
+				[
+					"rate",
+					"44100"
+				],
+				[
+					"format",
+					"S16_LE"
+				],
+				[
+					"period",
+					"1024"
+				],
+				[
+					"state",
+					"RUNNING"
+				],
+				[
+					"program",
+					"aplay"
+				]
+			],
+			"data_hex": ""
+		},
+		{
+			"kind": "message",
+			"channel": "audio",
+			"id": 8,
+			"op": "stats",
+			"fields": [
+				[
+					"op",
+					"stats"
+				],
+				[
+					"frames",
+					"22050"
+				],
+				[
+					"underruns",
+					"0"
+				],
+				[
+					"rate",
+					"22050"
+				],
+				[
+					"pitch",
+					"1000"
+				]
+			],
+			"data_hex": ""
+		}
+	]
+}

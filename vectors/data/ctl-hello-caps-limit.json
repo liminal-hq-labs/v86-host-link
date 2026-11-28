@@ -1,0 +1,44 @@
+{
+	"name": "ctl-hello-caps-limit",
+	"description": "A hello whose caps value is exactly 256 bytes, the body's value limit.",
+	"events": [
+		{
+			"kind": "packet",
+			"channel": "ctl",
+			"id": 0,
+			"more": false,
+			"payload_hex": "6f703d68656c6c6f0a70726f746f3d310a726f6c653d706167650a6170703d686f73742d6c696e6b2f302e312e300a636170733d636c69702c66696c652c74696d652c646973706c61792c7830302d66666666666666666666662c7830312d66666666666666666666662c7830322d66666666666666666666662c7830332d66666666666666666666662c7830342d66666666666666666666662c7830352d66666666666666666666662c7830362d66666666666666666666662c7830372d66666666666666666666662c7830382d66666666666666666666662c7830392d66666666666666666666662c7831302d66666666666666666666662c7831312d66666666666666666666662c7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a0a0a"
+		}
+	],
+	"messages": [
+		{
+			"kind": "message",
+			"channel": "ctl",
+			"id": 0,
+			"op": "hello",
+			"fields": [
+				[
+					"op",
+					"hello"
+				],
+				[
+					"proto",
+					"1"
+				],
+				[
+					"role",
+					"page"
+				],
+				[
+					"app",
+					"host-link/0.1.0"
+				],
+				[
+					"caps",
+					"clip,file,time,display,x00-fffffffffff,x01-fffffffffff,x02-fffffffffff,x03-fffffffffff,x04-fffffffffff,x05-fffffffffff,x06-fffffffffff,x07-fffffffffff,x08-fffffffffff,x09-fffffffffff,x10-fffffffffff,x11-fffffffffff,zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+				]
+			],
+			"data_hex": ""
+		}
+	]
+}

@@ -1,0 +1,14 @@
+LHQ-PKT 1 audio 1 M 12 8f98720b
+op=mixer
+masLHQ-PKT 1 power 2 E 20 eae15e34
+op=ending
+kind=end
+
+LHQ-PKT 1 pointer 3 E 15 520f1a25
+op=at
+x=1
+y=2
+
+LHQ-PKT 1 audio 1 E 8 72a85053
+ter=10
+

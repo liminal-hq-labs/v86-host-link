@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "data")
 MAX_PAYLOAD = 4096
 DEFAULT_MAX = 8388608
-CHANNELS = ("ctl", "clip", "file", "time", "display")
+CHANNELS = ("ctl", "clip", "file", "time", "display", "audio", "power", "sys", "log", "pointer")
 
 
 def crc_hex(head, payload):
@@ -122,6 +122,26 @@ def build():
 	new("file-messages", "The file channel's ops.").message("file", 1, "begin", [("id", "9"), ("name", "A letter.rtf"), ("size", "5"), ("sha256", "ab" * 32)]).message("file", 2, "chunk", [("id", "9")], bytes(range(256))).message("file", 3, "end", [("id", "9")]).message("file", 4, "saved", [("id", "9"), ("path", "C:\\From your computer\\A letter.rtf")]).message("file", 5, "failed", [("id", "9"), ("reason", "disk full")])
 	new("time-set", "The visitor's wall time.").message("time", 1, "set", [("local", "2026-11-27T14:03:09.123"), ("utc", "1795874589123"), ("zone", "America/Toronto")])
 	new("display-ops", "Fit, modes and changed.").message("display", 1, "fit", [("w", "1366"), ("h", "768")]).message("display", 2, "modes", [("list", "640x480x8,800x600x8,1024x768x16")]).message("display", 3, "changed", [("w", "1024"), ("h", "768"), ("bpp", "16")])
+	# The kit's additions (protocol 1, version 1 rows): caps tokens, mods, the new channels and the refused code.
+	kit_caps = "clip,clip-html,clip-png,file,time,time-zone,display,audio,audio.2,audio-set,audio-play,power,power-shutdown,sys,sys-cpu,log,pointer,future-thing"
+	new("ctl-hello-page-kit", "The page's hello listing the kit's channels, a version 2 and a token no codec knows.").message("ctl", 0, "hello", [("proto", "1"), ("role", "page"), ("app", "host-link/0.1.0"), ("caps", kit_caps), ("max", "8388608")])
+	new("ctl-hello-guest-kit", "The helper's hello with its modules in `mods`.").message("ctl", 0, "hello", [("proto", "1"), ("role", "guest"), ("app", "HOSTLINK/0.2.0"), ("caps", kit_caps), ("mods", "HLAUDIO/0.1.0,HLSYS/0.1.0"), ("window", "4352"), ("max", "8388608")])
+	limit_caps = ",".join(["clip", "file", "time", "display"] + ["x%02d-%s" % (i, "f" * 11) for i in range(12)])
+	limit_caps = limit_caps + "," + "z" * (256 - len(limit_caps) - 1)
+	assert len(limit_caps) == 256
+	new("ctl-hello-caps-limit", "A hello whose caps value is exactly 256 bytes, the body's value limit.").message("ctl", 0, "hello", [("proto", "1"), ("role", "page"), ("app", "host-link/0.1.0"), ("caps", limit_caps)])
+	new("ctl-error-refused", "The refused code: understood and declined.").message("ctl", 7, "error", [("code", "refused"), ("id", "12"), ("text", "no mixer")])
+	new("audio-ops", "The audio channel: devices, mixer, set, play, played, host, stream and stats.").message("audio", 1, "devices", [("out", "1"), ("in", "1"), ("mixers", "1"), ("outname", "AC'97 Audio"), ("inname", "AC'97 Audio"), ("driver", "5.1")]).message("audio", 2, "mixer", [("master", "80"), ("wave", "100"), ("mic", "0"), ("rec", "0"), ("mastermute", "0"), ("wavemute", "0"), ("micmute", "1"), ("lines", "6"), ("source", "user")]).message("audio", 3, "set", [("master", "55"), ("mastermute", "0")]).message("audio", 4, "play", [("sound", "test")]).message("audio", 5, "played", [("sound", "test"), ("ok", "1")]).message("audio", 6, "host", [("output", "on"), ("mic", "off"), ("volume", "70")]).message("audio", 7, "stream", [("rate", "44100"), ("format", "S16_LE"), ("period", "1024"), ("state", "RUNNING"), ("program", "aplay")]).message("audio", 8, "stats", [("frames", "22050"), ("underruns", "0"), ("rate", "22050"), ("pitch", "1000")])
+	new("power-ops", "The power channel: the guest's notice and the page's two requests.").message("power", 1, "ending", [("kind", "shutdown")]).message("power", 2, "shutdown").message("power", 3, "restart")
+	new("pointer-ops", "The pointer channel: where the guest's cursor is, and a warp.").message("pointer", 1, "at", [("x", "512"), ("y", "384")]).message("pointer", 2, "warp", [("x", "0"), ("y", "4294967295")])
+	new("sys-ops", "The sys channel: the page asks, the guest answers (signed bias).").message("sys", 1, "get").message("sys", 2, "info", [("os", "ReactOS 0.4.16"), ("app", "HOSTLINK/0.2.0"), ("uptime", "93"), ("memtotal", "130048"), ("memfree", "88112"), ("idle", "97"), ("clock", "2026-11-28T09:30:00"), ("bias", "-300"), ("zone", "Eastern Standard Time")])
+	new("log-ops", "The log channel: a line as data, and the page's level.").message("log", 1, "line", [("level", "warn"), ("src", "audio")], "mixer has no lines\xe2\x80\x94 muted".encode("latin-1").decode("utf-8").encode()).message("log", 2, "level", [("level", "info")])
+	new("kit-channels-interleaved", "Packets of several kit channels interleaved: each keeps its own message.").raw_packet("audio", 1, True, body_bytes("mixer", [("master", "10")], b"")[:12]).message("power", 2, "ending", [("kind", "end")]).message("pointer", 3, "at", [("x", "1"), ("y", "2")]).raw_packet("audio", 1, False, body_bytes("mixer", [("master", "10")], b"")[12:])
+	vs[-1].messages = [
+		{"kind": "message", "channel": "power", "id": 2, "op": "ending", "fields": [["op", "ending"], ["kind", "end"]], "data_hex": ""},
+		{"kind": "message", "channel": "pointer", "id": 3, "op": "at", "fields": [["op", "at"], ["x", "1"], ["y", "2"]], "data_hex": ""},
+		{"kind": "message", "channel": "audio", "id": 1, "op": "mixer", "fields": [["op", "mixer"], ["master", "10"]], "data_hex": ""},
+	]
 	v = new("zero-length-packet", "A message whose last packet carries nothing (M, then E with length 0).")
 	payload = body_bytes("data", [("seq", "2"), ("fmt", "text")], b"x" * 10)
 	v.raw_packet("clip", 5, True, payload).raw_packet("clip", 5, False, b"")

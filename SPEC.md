@@ -1,8 +1,8 @@
 # v86 Host Link specification
 
-The host link is how a web page and the guest it runs in [v86](https://github.com/copy/v86) talk to each other: the clipboard, files, the clock, the screen's size and, with the Host Link Kit, the sound card, power, system information and the guest helper's log. It rides on the guest's first serial port (COM1), which v86 exposes to the page as `serial0-output-byte` (guest to page) and `serial_send_bytes(0, …)` (page to guest). Two codecs implement it and are held to the same bytes by [the shared vectors](#the-shared-vectors): the guests' `crates/host-link-wire` (Rust, `no_std`, no allocation, no panics) and the page library in `page/` (TypeScript). The design is in [docs/architecture.md](docs/architecture.md), the reasons in [docs/decisions.md](docs/decisions.md) (HL- for this file). The protocol was first built for Quill's ReactOS web demo (Quill's SITE-30 and SITE-31); see [PROVENANCE.md](PROVENANCE.md).
+The host link is how a web page and the guest it runs in [v86](https://github.com/copy/v86) talk to each other: the clipboard, files, the clock, the screen's size and, with the Host Link Kit, the sound card, power, system information, the guest helper's log and the guest's pointer. It rides on the guest's first serial port (COM1), which v86 exposes to the page as `serial0-output-byte` (guest to page) and `serial_send_bytes(0, …)` (page to guest). Two codecs implement it and are held to the same bytes by [the shared vectors](#the-shared-vectors): the guests' `crates/host-link-wire` (Rust, `no_std`, no allocation, no panics) and the page library in `page/` (TypeScript). The design is in [docs/architecture.md](docs/architecture.md), the reasons in [docs/decisions.md](docs/decisions.md) (HL- for this file). The protocol was first built for Quill's ReactOS web demo (Quill's SITE-30 and SITE-31); see [PROVENANCE.md](PROVENANCE.md).
 
-This file is the source of truth for the protocol **as built**. The Host Link Kit's additions (the `caps` tokens, the channels `audio`, `power`, `sys`, `log` and `pointer`, and the `refused` code) are specified in [Planned: the kit's channels](#planned-the-kits-channels) until WP-KIT-2 builds them into both codecs, when they move into the sections above it.
+This file is the source of truth for the protocol **as built**. What is still planned (the pointer's behaviour beyond its two messages, the `html` and `png` clipboard formats, the `Transport` seam) is in [Planned](#planned).
 
 The key words MUST, SHOULD and MAY are used as in RFC 2119.
 
@@ -22,7 +22,7 @@ pkt-frame    = "LHQ-PKT" SP "1" SP channel SP id SP more SP length SP crc CRLF p
 file-frame   = "LHQ-FILE" SP "1" SP size SP name CRLF content file-end
 file-end     = "LHQ-END" [SP sha256] CRLF
 
-channel      = 1*16lcalpha                 ; known: ctl, clip, file, time, display
+channel      = 1*16lcalpha                 ; known: ctl, clip, file, time, display, audio, power, sys, log, pointer
 id           = number                      ; 0 to 4294967295, per direction, wrapping
 more         = "M" / "E"                   ; M: more packets of this message follow; E: this one ends it
 length       = number                      ; 0 to 4096, the payload's length in bytes
@@ -87,7 +87,7 @@ A receiver keeps the bytes of the open message for each channel. When the messag
 
 | Channel | `op` | dir | Keys and data |
 |---|---|---|---|
-| `ctl` | `hello` | both | `proto` u32 (`1`), `role` (`guest` or `page`), `app` (`HOSTLINK/0.1.0` or `host-link/0.1.0`), `caps` (comma list of `clip`, `file`, `time`, `display`), [`window` u32: the bytes the page may have in flight, guest only; the helper names 4352 (one packet); default 16384 when none is named, never less than 4352], [`max` u32: the largest message the sender accepts] |
+| `ctl` | `hello` | both | `proto` u32 (`1`), `role` (`guest` or `page`), `app` (`HOSTLINK/0.1.0` or `host-link/0.1.0`), `caps` (the tokens of [Capabilities](#capabilities), at most 256 bytes), [`mods`: the guest's loaded channel modules, see [Capabilities](#capabilities)], [`window` u32: the bytes the page may have in flight, guest only; the helper names 4352 (one packet); default 16384 when none is named, never less than 4352], [`max` u32: the largest message the sender accepts] |
 | `ctl` | `credit` | g>p | `n` u32: bytes the guest has taken off the port |
 | `ctl` | `pause`, `resume` | both | `channel`: the channel to hold or release |
 | `ctl` | `error` | both | `code` (see [Errors](#errors)), `id` u32 (the message at fault, when known), [`text`: a sentence for the log] |
@@ -107,8 +107,26 @@ A receiver keeps the bytes of the open message for each channel. When the messag
 | `display` | `fit` | p>g | `w`, `h` u32: the stage's size in device pixels |
 | `display` | `modes` | g>p | `list`: the modes `EnumDisplaySettingsA` lists, `WxHxBPP` joined by commas |
 | `display` | `changed` | g>p | `w`, `h`, `bpp` u32 |
+| `audio` | `devices` | g>p | `out`, `in`, `mixers` u32 (counts), [`outname`, `inname`: the first device's name], [`driver`: `MAJOR.MINOR`] |
+| `audio` | `mixer` | g>p | [`master`, `wave`, `mic`, `rec`: percent, 0 to 100], [`mastermute`, `wavemute`, `micmute`: `0` or `1`], [`lines` u32: how many lines the mixer has, `0` for an empty one], `source` (`user` or `self`) |
+| `audio` | `set` | p>g | [`master`: percent], [`mastermute`: `0` or `1`]; answered with `mixer` (`source=self`) or `ctl op=error code=refused`. Needs the feature `audio-set` |
+| `audio` | `play` | p>g | `sound`: `test` (a 1 kHz tone of 1 s at 22,050 Hz the helper makes in memory) or a system sound (`asterisk`, `exclamation`, `hand`). Needs the feature `audio-play` |
+| `audio` | `played` | g>p | `sound`, `ok` (`0` or `1`) |
+| `audio` | `host` | p>g | `output` (`on`, `off`, `suspended` or `muted`), `mic` (`off`, `on`, `denied` or `unavailable`), `volume`: percent |
+| `audio` | `stats` | p>g | `frames` u32 (frames the page has played since the card started), `underruns` u32, `rate` u32 (Hz), [`pitch` u32: the tone's measured frequency in Hz]. Sent only while the guest's sound card window is open, at most twice a second |
+| `audio` | `stream` | g>p | Linux only: `rate` u32, `format` (`S16_LE` and so on), `period` u32, `state` (`RUNNING`, `XRUN`, …), [`program`: the owner's `comm`] |
+| `power` | `ending` | g>p | `kind` (`shutdown`, `logoff` or `end`: Windows 9x cannot tell shutdown from restart). A notice: the page never closes or reloads itself because of it |
+| `power` | `shutdown`, `restart` | p>g | none; answered with `ending` or `ctl op=error code=refused`. `shutdown` needs the feature `power-shutdown` |
+| `pointer` | `at` | g>p | `x`, `y` u32 (screen pixels) |
+| `pointer` | `warp` | p>g | `x`, `y` u32 |
+| `sys` | `get` | p>g | none |
+| `sys` | `info` | g>p | `os` (`ReactOS 0.4.16`, `Windows 4.0.950`, `Linux 6.6.0`), `app`, `uptime` u32 (seconds), `memtotal`, `memfree` u32 (KiB), [`idle`: percent over the last second, needs the feature `sys-cpu`], `clock` (`YYYY-MM-DDTHH:MM:SS`), `bias` (minutes, signed), [`zone`] |
+| `log` | `line` | g>p | `level` (`error`, `warn` or `info`), `src` (`hostlink`, `audio`, …); data: the line, UTF-8, at most 1,024 bytes |
+| `log` | `level` | p>g | `level`: the least severe level the page wants |
 
-The codecs know the frames, bodies, `ctl` and the credit rules. What the other channels' messages mean is the business of the packages that use them (the clipboard, files, time and display packages); they are specified here so that both ends agree.
+`bias`, and `db10` in a later version, are the only signed numbers: a decimal with a leading `-`, which is a value byte the body allows. Every message above is version 1 of its channel and fits one packet (`log line` at most 1,128 bytes); a state message is sent on change, debounced to at most 10 a second per channel, and a request is answered once.
+
+The codecs know the frames, bodies, `ctl` and the credit rules. What the other channels' messages mean is the business of the packages that use them (the clipboard, files, time, display, audio, power, system, log and pointer packages); they are specified here so that both ends agree. A side that receives a message on a channel it supports but whose sender did not list it (or turned it off) answers `ctl op=error code=refused` and does nothing else; a channel it does not know at all is `unknown`.
 
 Example, the guest offering its clipboard:
 
@@ -116,6 +134,40 @@ Example, the guest offering its clipboard:
 LHQ-PKT 1 clip 41 E 52 <crc>\r\n
 op=offer\nseq=17\ntext=23\nrtf=1840\ndib=0\nsource=user\n\n
 ```
+
+## Capabilities
+
+`hello`'s `caps` lists what a side offers. It is at most 256 bytes (the body's value limit) and a comma list of tokens:
+
+```abnf
+caps-value = token *("," token)
+token      = name ["." version] / name "-" feature
+name       = 1*16lcalpha                 ; a channel name, as in the frame grammar
+version    = "2" / ... / "99"            ; no ".1": the bare name is version 1
+feature    = 1*16(lcalpha / DIGIT)
+```
+
+- **A bare name** is the channel at version 1; `name.N` is version N, listed **beside** the bare name by a side that speaks both (`audio,audio.2`), so a reader that tests only for `audio` still finds it. `name-feature` is a **feature**: an optional ability within a channel version.
+- **Each side uses a channel only when both list it, at the highest version both list.** With no common version the channel is off. A channel the other side did not list is never sent to it, and a message that arrives on one is answered `ctl op=error code=refused`.
+- **A feature** is used only when both list it, except a feature that is only a sender's ability (`audio-play`, `power-shutdown`, `audio-set`: the page sends the request), which needs only the receiver's token.
+- **A token that is not one of the three shapes, and a name or feature a side does not know, is ignored.** A list with no `caps` key is read as `clip,file,time,display`, the four channels the first pages and helpers spoke. `proto` stays `1`: a new `proto` is reserved for a change to frames, bodies or credits, never for a new channel.
+- **The page lists only the channels the visitor has left on.** Turning one off sends a new `hello` without it, which the helper answers, so both sides agree at once; the helper then sends nothing on that channel and declines what arrives on it. A `hello` can change the list at any point of a session.
+- **`mods`**, an optional key of the guest's `hello`, lists the channel modules the helper has loaded with their versions (`HLAUDIO/0.1.0,HLSYS/0.1.0`): comma-separated items with no space or control byte, at most 256 bytes. It is for diagnostics only and carries no meaning for the protocol.
+
+The features and the channel versions that exist:
+
+| Token | Meaning |
+|---|---|
+| `clip-html`, `clip-png` | The clipboard formats `html` and `png` (planned: see [Planned](#planned)); listed only by a side that will carry them |
+| `time-zone` | The guest sets the zone from `time set` (`SetTimeZoneInformation`), not the clock |
+| `audio-set` | `audio set` (the page's volume request) is understood |
+| `audio-play` | `audio play` is understood |
+| `power-shutdown` | `power shutdown` and `power restart` are understood |
+| `sys-cpu` | `sys info` carries `idle` |
+
+Every channel is at version 1; a message change an older reader would misread is a new version (`audio.2`), and a new optional key or `op` within a version is a feature. The longest `caps` the kit plans (`clip,clip-html,clip-png,file,print,time,time-zone,display,audio,audio-set,audio-play,power,power-shutdown,sys,sys-cpu,log,pointer`) is 128 bytes.
+
+A page and a helper that predate the kit see exactly what they saw before: the page's `caps` is `clip,file,time,display`, the helper's is `clip`, and nothing on the five new channels is sent to a side that did not list it.
 
 ## Hello
 
@@ -138,7 +190,7 @@ The page-to-guest direction is paced by **credits**, so that a 30 MB file cannot
 - The helper sends `ctl op=credit n=<bytes>` **after each packet** it has taken off the port: `n` is every byte it has taken since its last credit (the packet's frame, and any noise before it). A packet that arrives in several reads is credited once, when it is whole; a `hello` is outside the account and is not credited. The page subtracts `n` from its outstanding bytes, never below zero, so a repeated or oversize credit cannot raise the window.
 - A frame is sent only if it fits in what remains. If the page has frames to send and no credit has arrived for **5 s**, it stops with a status line (state `stalled`) rather than flooding the guest; the next credit clears it. Nothing the page can do to the UART brings a stalled guest back: the diagnostics row says so.
 - **Half duplex for bulk data.** The helper does not start a large message of its own while it is taking a page message, and the page does not start a paste while a download from the guest is arriving; a 4 KiB-each-way echo stalled in 2 of 5 runs.
-- **Priority.** Each side queues messages per channel and sends packets in the order `ctl`, `clip`, `time`, `display`, `file`: whenever a packet can be sent, the highest channel with one waiting goes first, and a channel's own messages go in order. A 30 MB file therefore never holds a paste up for more than one packet (about 5 ms at the measured rate). `pause` stops the sender serving a channel until `resume`.
+- **Priority.** Each side queues messages per channel and sends packets in the order `ctl`, `clip`, `power`, `pointer`, `time`, `display`, `audio`, `sys`, `log`, `file`: whenever a packet can be sent, the highest channel with one waiting goes first, and a channel's own messages go in order. `power` is high because a shutdown notice must not wait behind a file, `pointer` because it is small and late is useless, and `log` and `file` are last. A 30 MB file therefore never holds a paste up for more than one packet (about 5 ms at the measured rate). `pause` stops the sender serving a channel until `resume`.
 
 A timeline with the helper's window (every number is frame bytes; a full packet is 4,142):
 
@@ -168,7 +220,7 @@ So, for the guest to be reachable:
 
 - A line that starts `LHQ-` but does not parse is **skipped**: nothing is replied. The receiver scans for the next `LHQ-` at the start of a line and counts the error (`header`). The line's would-be payload is read as noise.
 - A packet whose **CRC is wrong** is dropped with every other packet of its message (the receiver notes the message id and drops packets of it up to its `E`), and the receiver sends `ctl op=error code=crc id=<id>`. A bad CRC is never read as data. Version 1 does **not** resend: every clipboard and time message is safe to repeat, the visitor repeats a copy or a paste, and a file is marked damaged in the list, as `LHQ-FILE` is.
-- A message larger than the receiver's `max` is refused with `code=too-large`. An unknown channel or `op` gets `code=unknown`. A malformed body gets `code=malformed`.
+- A message larger than the receiver's `max` is refused with `code=too-large`. An unknown channel or `op` gets `code=unknown`. A malformed body gets `code=malformed`. A request that is understood and declined (no privilege, no mixer, a channel its sender did not list or turned off) gets `code=refused`.
 - A `hello` with a `proto` higher than the receiver knows gets `code=version` (once), and the receiver then stays quiet. The page then says "The PC's link helper is a different version: clipboard sharing is off".
 - After an `LHQ-FILE`'s content, anything other than `LHQ-END` (with an optional SHA-256) is a `trailer` error: the file is damaged, the bytes through the next LF are dropped, and the parser resynchronises.
 
@@ -179,12 +231,13 @@ So, for the guest to be reachable:
 | `unknown` | An unknown channel or `op` | The message's id |
 | `malformed` | The body breaks the body rules | The message's id |
 | `version` | The `hello`'s `proto` is newer than the receiver knows | The `hello`'s id |
+| `refused` | The request was understood and declined | The message's id |
 
 v86's serial line is lossless, so an error means a bug or a second writer on the port; the harness's counts of each code are part of every test, and the page's diagnostics *Link* row shows them.
 
 ## Versions and restore
 
-- The digit after the frame name is the frame version; `hello`'s `proto` is the protocol version. Both sides speak version 1. A new frame version is a new line shape that older parsers skip; a new protocol version changes the messages. A side that sees a `proto` above its own does not guess.
+- The digit after the frame name is the frame version; `hello`'s `proto` is the protocol version. Both sides speak version 1; a channel's own version is in `caps`. A new frame version is a new line shape that older parsers skip; a new protocol version changes the messages. A side that sees a `proto` above its own does not guess. A helper or page built before the kit never receives the new channels, because the other side sends a channel only when its peer listed it; a stray packet is answered `code=unknown` once and dropped.
 - **Restore.** A saved state holds the helper already running with the port open. After a restore the page attaches and sends `hello`; the helper answers at once, and the page learns the window again. Credit starts from zero outstanding, because whatever the page had queued went with v86's input array.
 - **Cold boot without a helper.** No `hello` ever comes back; the page keeps retrying every 5 s at most, shows "no helper" in the *Link* row, and nothing else changes.
 
@@ -199,6 +252,8 @@ v86's serial line is lossless, so an error means a bug or a second writer on the
 | Channel name | 1 to 16 lowercase letters |
 | Message id | 0 to 4,294,967,295 per direction |
 | Body keys | key 1 to 32 bytes; value up to 256 bytes; up to 16 fields |
+| `caps` and `mods` values | 256 bytes |
+| `log line` data | 1,024 bytes |
 | Message size | the receiver's `max`: 8,388,608 by default, never below 65,536 |
 | `file chunk` data | 4,000 bytes |
 | Credit window | 16,384 by default, never below 4,352 |
@@ -214,11 +269,13 @@ v86's serial line is lossless, so an error means a bug or a second writer on the
 - `Parser` takes a 4,096-byte buffer from the caller and holds one header line; `feed(bytes, sink)` reports `Event::Packet` (CRC held), `FileBegin`, `FileData`, `FileEnd` or `Error` (`Header`, `Crc`, `Trailer`, each with the byte offset of the frame that failed). A split anywhere gives the same events.
 - `Assembler` and `Mux` reassemble messages into buffers the caller owns, with the abandon, poison and `too-large` rules above. `Body` reads a body without copying; `BodyWriter` writes one.
 - `encode_packet`, `encode_message`, `encode_file_header` and `encode_file_trailer` write frames into a caller's buffer.
-- `Credit` is the sender's account and `CreditReporter` the receiver's count of bytes owed.
+- `Credit` is the sender's account and `CreditReporter` the receiver's count of bytes owed. `Channel` knows the ten channels (`Channel::PRIORITY` is the send order) and `ErrorCode` the six codes; a `Mux` built with `new` has the five lanes of the first helpers (`ctl`, `clip`, `file`, `time`, `display`) and answers the kit's channels `unknown`, one built with `with_lanes` has a lane for each.
+
+`crates/host-link-guest` reads the page's `caps` without allocating or failing (`caps::PageCaps`: the versions of each channel and the known features as bits), sends a channel only when the page listed it, and builds its own `caps` and `mods` in a 256-byte buffer (`caps::CapsBuf`).
 
 ## The page's package
 
-`page/` has the same parser, encoders, reassembly and `Credit` in TypeScript (`frame.ts`, `message.ts`, `flow.ts`), and `link.ts`, which adds `hello` and its retry, the per-channel send queues in priority order, the error replies and the statistics. `attach(emulator)` joins a `Link` to v86's COM1. The clipboard (`src/clip/`: the state machine, RTF, DIB and the browser's clipboard) is in it too; files, time and display are not yet.
+`page/` has the same parser, encoders, reassembly and `Credit` in TypeScript (`frame.ts`, `message.ts`, `flow.ts`), and `link.ts`, which adds `hello` and its retry, the per-channel send queues in priority order, the error replies and the statistics. `caps.ts` has `parseCaps`, `formatCaps`, `hasChannel`, `channelVersion`, `hasFeature` and `negotiate`; the link's `hello` lists the `caps` option (default `clip,file,time,display`), `setCaps` changes it and sends a new `hello`, and `stats()` shows the peer's tokens parsed (`peer.parsed`) and its `mods`. `attach(emulator)` joins a `Link` to v86's COM1. The clipboard (`src/clip/`: the state machine, RTF, DIB and the browser's clipboard) is in it too; files, time and display are not yet; the kit's channels are the glue's to use through `send` and the `message` event.
 
 ## The shared vectors
 
@@ -228,17 +285,21 @@ The JSON holds:
 
 - `max`: the receiver's largest message (optional, default 8,388,608).
 - `events`: what the frame parser reports, in order.
-  - `{"kind": "packet", "channel", "id", "more", "payload_hex"}`, where `channel` is `unknown` for a name that is not one of the five.
+  - `{"kind": "packet", "channel", "id", "more", "payload_hex"}`, where `channel` is `unknown` for a name that is not one of the ten.
   - `{"kind": "file-begin", "size", "name"}`, `{"kind": "file-data", "data_hex"}` (consecutive ones joined, because their split depends on the input's) and `{"kind": "file-end", "sha256"}` (the digits or `null`).
   - `{"kind": "error", "error", "offset"}`: `error` is `header`, `crc` (with `channel` and `id`) or `trailer`; `offset` counts bytes from the start of the vector to the first byte of the frame that failed, so a codec shows where it resynchronised by what it reports next.
 - `messages`: what the message layer reports, in order: `{"kind": "message", "channel", "id", "op", "fields", "data_hex"}` (`fields` is every `[key, value]` in order, `op` first) or `{"kind": "error", "code", "channel", "id"}` with `code` one of `crc`, `too-large`, `unknown`, `malformed`.
 
-The vectors cover each message kind, a message over several packets (4,096, 4,096 and the rest), a zero-length packet, the largest header and payload, id wrap, interleaved channels, a new id abandoning an open message, `LHQ-FILE` with and without a SHA-256 and with content that looks like frames, noise before, between and after frames and mid-line, a header split at every point, a bad CRC (single and in the middle of a message), seven kinds of bad header, an unknown channel, a message over `max` and exactly at it, and three malformed bodies.
+The vectors cover each message kind, a message over several packets (4,096, 4,096 and the rest), a zero-length packet, the largest header and payload, id wrap, interleaved channels, a new id abandoning an open message, `LHQ-FILE` with and without a SHA-256 and with content that looks like frames, noise before, between and after frames and mid-line, a header split at every point, a bad CRC (single and in the middle of a message), seven kinds of bad header, an unknown channel, a message over `max` and exactly at it, three malformed bodies, the kit's `hello` with its tokens and `mods`, a `caps` value of exactly 256 bytes, the `refused` code, and every message of `audio`, `power`, `pointer`, `sys` and `log` (with kit channels interleaved).
 
-## Planned: the kit's channels
+## The conformance sessions
 
-Not built yet. [docs/from-quill/host-link-kit.md](docs/from-quill/host-link-kit.md) holds the full design ("The capability model", "The channels", "Volume in step"); WP-KIT-2 (the capability model and the new channels, see [docs/work-packages.md](docs/work-packages.md)) writes it here as protocol 1 additions and changes both codecs and the vectors in the same change. In short:
+`sessions/data/` holds scripted exchanges between a page and a helper, written by `sessions/gen_sessions.py` from this file (`--check` fails when the files differ). `tools/hostlink-conformance` replays them over a pty or a socket against a helper (`HOSTLINK.EXE` under Wine, or any program that speaks the link) and prints a pass, fail or skip for each. A session names what the helper must list in its `hello` (`requires`): one its `caps` do not cover is skipped, never failed. The sessions cover the hello exchange, a credit after each packet, the clipboard, every error code a helper can send, and the capability cases: a page with and without a token, a `.2` token on one side only, a list of exactly 256 bytes, an unknown token, a list with no `caps`, and a channel turned off and on by a new `hello`.
 
-- **`caps` tokens.** A bare name is a channel at version 1, `name.N` is version N (listed beside the bare name), `name-feature` is a feature flag. Each side uses a channel only when both list it, at the highest version both list; an unknown token is ignored; `proto` stays `1`. A new optional `hello` key `mods` lists the guest's loaded channel modules (diagnostics only). (HL-10)
-- **New channels** `audio`, `power`, `sys`, `log` and later `pointer`, with the send order `ctl`, `clip`, `power`, `pointer`, `time`, `display`, `audio`, `sys`, `log`, `file`. (HL-11)
-- **A new error code** `refused`: understood and declined. (HL-12)
+## Planned
+
+Not built yet; each is additive to protocol 1 and arrives with the package named.
+
+- **The pointer's behaviour.** `pointer at` and `pointer warp` are specified above; what a page does with them (correcting Follow after a mode change) and the rate a helper sends `at` (at most 30 a second) arrive with WP-KIT-9.
+- **The clipboard formats `html` and `png`**, offered by guests that have them to a page whose `hello` lists `clip-html` and `clip-png` (WP-HLG-2).
+- **The `Transport` seam**, so `attach` can use a transport other than COM1 (`serial(n)` by default, `virtioConsole(n)` for Linux guests) (WP-HLG-2).

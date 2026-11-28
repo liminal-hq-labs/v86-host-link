@@ -1,0 +1,109 @@
+{
+	"name": "caps-unknown-tokens-ignored",
+	"description": "Tokens that are not one of the three shapes, and names nobody knows, are ignored; clip is still read.",
+	"spec": "Capabilities",
+	"requires": {
+		"channels": [
+			"clip"
+		],
+		"actions": [
+			"copy-rtf"
+		]
+	},
+	"tags": [],
+	"steps": [
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": [
+					[
+						"proto",
+						"1"
+					],
+					[
+						"role",
+						"page"
+					],
+					[
+						"app",
+						"host-link/0.1.0"
+					],
+					[
+						"caps",
+						"clip,wat,wat.2,wat-x,CLIP,clip.1,clip.100,,a-"
+					],
+					[
+						"max",
+						"8388608"
+					]
+				]
+			}
+		},
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"action": "copy-rtf"
+		},
+		{
+			"expect": {
+				"channel": "clip",
+				"op": "offer",
+				"fields": {
+					"seq": {
+						"matches": "^\\d+$"
+					},
+					"text": {
+						"present": true
+					},
+					"rtf": {
+						"present": true
+					},
+					"dib": {
+						"absent": true
+					},
+					"source": "user"
+				},
+				"save": {
+					"seq": "seq"
+				}
+			}
+		}
+	]
+}

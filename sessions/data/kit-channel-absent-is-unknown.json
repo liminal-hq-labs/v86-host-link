@@ -1,0 +1,117 @@
+{
+	"name": "kit-channel-absent-is-unknown",
+	"description": "A helper that does not list audio answers an audio message with `error code=unknown`, once.",
+	"spec": "Capabilities, Errors",
+	"requires": {
+		"absent": [
+			"audio"
+		]
+	},
+	"tags": [],
+	"steps": [
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": [
+					[
+						"proto",
+						"1"
+					],
+					[
+						"role",
+						"page"
+					],
+					[
+						"app",
+						"host-link/0.1.0"
+					],
+					[
+						"caps",
+						"clip,file,time,display,audio"
+					],
+					[
+						"max",
+						"8388608"
+					]
+				]
+			}
+		},
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "audio",
+				"op": "host",
+				"fields": [
+					[
+						"output",
+						"on"
+					],
+					[
+						"mic",
+						"off"
+					],
+					[
+						"volume",
+						"70"
+					]
+				],
+				"id": 33
+			}
+		},
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "error",
+				"fields": {
+					"code": "unknown",
+					"id": "33"
+				}
+			}
+		},
+		{
+			"expect_none": {
+				"channel": "ctl",
+				"op": "error"
+			},
+			"wait_ms": 500
+		}
+	]
+}

@@ -1007,3 +1007,217 @@ fn the_bye_ends_the_session_and_garbage_never_panics() {
 		assert!(!helper.session());
 	});
 }
+
+fn hello_with(page: &mut Page, caps: Option<&str>) -> Vec<u8> {
+	let mut fields = vec![("proto", "1"), ("role", "page"), ("app", "host-link/0.1.0")];
+	if let Some(caps) = caps {
+		fields.push(("caps", caps));
+	}
+	page.message(Channel::Ctl, "hello", &fields, &[])
+}
+
+#[test]
+fn the_page_caps_are_read_without_failing() {
+	use caps::{Feature, PageCaps};
+	let caps = PageCaps::parse(
+		b"clip,clip-html,audio,audio.2,audio-set,wat,Bad,,x.1,x.100,power-shutdown,sys-future",
+	);
+	assert!(caps.has_channel(Channel::Clip, 1));
+	assert!(!caps.has_channel(Channel::Clip, 2));
+	assert!(caps.has_channel(Channel::Audio, 1) && caps.has_channel(Channel::Audio, 2));
+	assert!(!caps.has_channel(Channel::File, 1));
+	assert!(!caps.has_channel(Channel::Unknown, 1));
+	assert!(caps.has_feature(Feature::ClipHtml) && caps.has_feature(Feature::AudioSet));
+	assert!(caps.has_feature(Feature::PowerShutdown));
+	assert!(!caps.has_feature(Feature::ClipPng) && !caps.has_feature(Feature::SysCpu));
+	let mine = PageCaps::parse(b"audio,audio.2,audio.3,clip");
+	assert_eq!(mine.common_version(&caps, Channel::Audio), 2);
+	assert_eq!(mine.common_version(&caps, Channel::Clip), 1);
+	assert_eq!(mine.common_version(&caps, Channel::Sys), 0);
+	assert_eq!(
+		PageCaps::parse(b"audio.2").common_version(&PageCaps::parse(b"audio"), Channel::Audio),
+		0
+	);
+	assert_eq!(
+		PageCaps::parse(b"clip.31").common_version(&PageCaps::parse(b"clip.31"), Channel::Clip),
+		31
+	);
+	// Versions no helper speaks are not kept.
+	assert_eq!(
+		PageCaps::parse(b"clip.99").common_version(&PageCaps::parse(b"clip.99"), Channel::Clip),
+		0
+	);
+	assert_eq!(PageCaps::parse(b""), PageCaps::NONE);
+}
+
+#[test]
+fn a_value_at_the_limit_and_garbage_are_read_without_a_panic() {
+	use caps::PageCaps;
+	let mut value = std::vec::Vec::new();
+	for _ in 0..16 {
+		value.extend_from_slice(b"zzzzzzzzzzzzzzz,");
+	}
+	assert_eq!(value.len(), 256);
+	assert_eq!(PageCaps::parse(&value), PageCaps::NONE);
+	let mut seed = 12345u32;
+	for _ in 0..10_000 {
+		let mut junk = [0u8; 40];
+		for byte in junk.iter_mut() {
+			seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+			*byte = b"ab.-,29 Z\0\xff"[(seed >> 16) as usize % 11];
+		}
+		let _ = PageCaps::parse(&junk);
+	}
+}
+
+#[test]
+fn the_helpers_caps_are_built_in_a_fixed_buffer() {
+	use caps::{CapsBuf, CAPS_MAX};
+	let mut caps = CapsBuf::new();
+	assert!(caps.push("clip") && caps.push("clip-html") && caps.push("audio.2"));
+	assert!(!caps.push("clip"), "a token twice");
+	assert!(!caps.push("Bad") && !caps.push("") && !caps.push("a,b") && !caps.push("audio.1"));
+	assert_eq!(caps.as_bytes(), b"clip,clip-html,audio.2");
+	let mut full = CapsBuf::new();
+	for i in 0..15u8 {
+		let name = [b'a' + i; 16];
+		assert!(full.push(std::str::from_utf8(&name).unwrap()));
+	}
+	assert!(full.push("z"));
+	assert_eq!(full.as_bytes().len(), CAPS_MAX);
+	assert!(!full.push("y"), "past the limit");
+	assert_eq!(full.as_bytes().len(), CAPS_MAX);
+	let mut mods = CapsBuf::new();
+	assert!(mods.push_item("HLAUDIO/0.1.0") && mods.push_item("HLSYS/0.1.0"));
+	assert!(!mods.push_item("has space") && !mods.push_item("a,b"));
+	assert_eq!(mods.as_bytes(), b"HLAUDIO/0.1.0,HLSYS/0.1.0");
+}
+
+#[test]
+fn the_hello_lists_the_set_caps_and_mods_and_today_it_is_unchanged() {
+	let mut rig = Rig::new();
+	let mut helper = rig.helper();
+	let mut clip = FakeClip::new();
+	let mut port = FakePort::default();
+	let mut caps = caps::CapsBuf::new();
+	for token in ["clip", "clip-html", "audio", "audio-set"] {
+		assert!(caps.push(token));
+	}
+	let mut mods = caps::CapsBuf::new();
+	assert!(mods.push_item("HLAUDIO/0.1.0"));
+	helper.set_caps(caps);
+	helper.set_mods(mods);
+	helper.start(&mut clip);
+	drain(&mut helper, &mut clip, &mut port);
+	let hello = port.messages().remove(0);
+	assert_eq!(hello.get("caps"), Some("clip,clip-html,audio,audio-set"));
+	assert_eq!(hello.get("mods"), Some("HLAUDIO/0.1.0"));
+	// The hello keeps its key order and has no `mods` when there are none.
+	let mut rig = Rig::new();
+	let mut helper = rig.helper();
+	helper.start(&mut clip);
+	drain(&mut helper, &mut clip, &mut port);
+	let hello = port.messages().remove(0);
+	let keys: Vec<&str> = hello.fields.iter().map(|(k, _)| k.as_str()).collect();
+	assert_eq!(
+		keys,
+		["op", "proto", "role", "app", "caps", "window", "max"]
+	);
+}
+
+#[test]
+fn a_page_that_does_not_list_clip_gets_no_offer_and_a_refusal() {
+	let mut rig = Rig::new();
+	let mut helper = rig.helper();
+	let mut clip = FakeClip::new();
+	let mut port = FakePort::default();
+	let mut page = Page { next: 0 };
+	helper.start(&mut clip);
+	drain(&mut helper, &mut clip, &mut port);
+	port.messages();
+	helper.on_bytes(&hello_with(&mut page, Some("file,time")), &mut clip, 1000);
+	drain(&mut helper, &mut clip, &mut port);
+	port.messages();
+	assert!(helper.session());
+	assert!(!helper.page_caps().has_channel(Channel::Clip, 1));
+	clip.copy(Some("secret"), None, None);
+	settle(&mut helper, &mut clip, 2000);
+	drain(&mut helper, &mut clip, &mut port);
+	assert!(port.messages().iter().all(|m| m.channel == Channel::Ctl));
+	assert_eq!(helper.counters().offers, 0);
+	let get = page.message(Channel::Clip, "get", &[("seq", "1"), ("fmt", "text")], &[]);
+	helper.on_bytes(&get, &mut clip, 2100);
+	drain(&mut helper, &mut clip, &mut port);
+	let messages = port.messages();
+	let refused: Vec<_> = messages
+		.iter()
+		.filter(|m| m.channel == Channel::Ctl && m.op == "error")
+		.collect();
+	assert_eq!(refused.len(), 1);
+	assert_eq!(refused[0].get("code"), Some("refused"));
+	assert_eq!(clip.reads, 0);
+}
+
+#[test]
+fn clip_turned_off_by_a_new_hello_stops_offers_and_on_again_resumes_them() {
+	let mut rig = Rig::new();
+	joined(&mut rig, |helper, clip, port, page| {
+		clip.copy(Some("one"), None, None);
+		settle(helper, clip, 2000);
+		drain(helper, clip, port);
+		assert_eq!(helper.counters().offers, 1);
+		port.messages();
+		helper.on_bytes(&hello_with(page, Some("file,time")), clip, 3000);
+		drain(helper, clip, port);
+		port.messages();
+		clip.copy(Some("two"), None, None);
+		settle(helper, clip, 4000);
+		drain(helper, clip, port);
+		assert_eq!(helper.counters().offers, 1);
+		helper.on_bytes(&hello_with(page, Some("clip")), clip, 5000);
+		drain(helper, clip, port);
+		port.messages();
+		clip.copy(Some("three"), None, None);
+		settle(helper, clip, 6000);
+		drain(helper, clip, port);
+		assert_eq!(helper.counters().offers, 2);
+	});
+}
+
+#[test]
+fn a_page_hello_with_no_caps_is_the_first_pages_four_channels() {
+	let mut rig = Rig::new();
+	let mut helper = rig.helper();
+	let mut clip = FakeClip::new();
+	let mut page = Page { next: 0 };
+	helper.start(&mut clip);
+	helper.on_bytes(&hello_with(&mut page, None), &mut clip, 1000);
+	assert!(helper.page_caps().has_channel(Channel::Clip, 1));
+	assert!(helper.page_caps().has_channel(Channel::Display, 1));
+	assert!(!helper.page_caps().has_channel(Channel::Audio, 1));
+}
+
+#[test]
+fn the_kit_channels_are_still_answered_unknown_once_by_a_helper_with_five_lanes() {
+	let mut rig = Rig::new();
+	joined(&mut rig, |helper, clip, port, page| {
+		for channel in [
+			Channel::Audio,
+			Channel::Power,
+			Channel::Sys,
+			Channel::Log,
+			Channel::Pointer,
+		] {
+			let frame = page.message(channel, "get", &[], &[]);
+			helper.on_bytes(&frame, clip, 3000);
+			drain(helper, clip, port);
+			let errors: Vec<_> = port
+				.messages()
+				.into_iter()
+				.filter(|m| m.op == "error")
+				.collect();
+			assert_eq!(errors.len(), 1, "{channel:?}");
+			assert_eq!(errors[0].get("code"), Some("unknown"));
+		}
+	});
+}

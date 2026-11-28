@@ -1,0 +1,106 @@
+{
+	"name": "clip-part-without-set",
+	"description": "A part with no set before it is refused with reason no-set.",
+	"spec": "Channels and messages",
+	"requires": {
+		"channels": [
+			"clip"
+		]
+	},
+	"tags": [],
+	"steps": [
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": [
+					[
+						"proto",
+						"1"
+					],
+					[
+						"role",
+						"page"
+					],
+					[
+						"app",
+						"host-link/0.1.0"
+					],
+					[
+						"caps",
+						"clip,file,time,display"
+					],
+					[
+						"max",
+						"8388608"
+					]
+				]
+			}
+		},
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "clip",
+				"op": "part",
+				"fields": [
+					[
+						"seq",
+						"41"
+					],
+					[
+						"fmt",
+						"text"
+					]
+				],
+				"data_hex": "6162"
+			}
+		},
+		{
+			"expect": {
+				"channel": "clip",
+				"op": "refused",
+				"fields": {
+					"seq": "41",
+					"reason": "no-set"
+				}
+			}
+		}
+	]
+}

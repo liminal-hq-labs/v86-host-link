@@ -18,8 +18,8 @@ export const FILE_NAME_MAX = 128;
 export const FILE_MAX_SIZE = 67_108_864;
 const CHANNEL_NAME_MAX = 16;
 
-/** The five channels, in the order a sender serves them: control first, files last. */
-export const PRIORITY = ["ctl", "clip", "time", "display", "file"] as const;
+/** The channels, in the order a sender serves them: control first, files last. */
+export const PRIORITY = ["ctl", "clip", "power", "pointer", "time", "display", "audio", "sys", "log", "file"] as const;
 export type Channel = (typeof PRIORITY)[number];
 /** A channel name the codec does not know is reported as `unknown`. */
 export type ChannelName = Channel | "unknown";

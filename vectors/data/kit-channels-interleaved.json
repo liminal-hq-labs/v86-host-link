@@ -1,0 +1,91 @@
+{
+	"name": "kit-channels-interleaved",
+	"description": "Packets of several kit channels interleaved: each keeps its own message.",
+	"events": [
+		{
+			"kind": "packet",
+			"channel": "audio",
+			"id": 1,
+			"more": true,
+			"payload_hex": "6f703d6d697865720a6d6173"
+		},
+		{
+			"kind": "packet",
+			"channel": "power",
+			"id": 2,
+			"more": false,
+			"payload_hex": "6f703d656e64696e670a6b696e643d656e640a0a"
+		},
+		{
+			"kind": "packet",
+			"channel": "pointer",
+			"id": 3,
+			"more": false,
+			"payload_hex": "6f703d61740a783d310a793d320a0a"
+		},
+		{
+			"kind": "packet",
+			"channel": "audio",
+			"id": 1,
+			"more": false,
+			"payload_hex": "7465723d31300a0a"
+		}
+	],
+	"messages": [
+		{
+			"kind": "message",
+			"channel": "power",
+			"id": 2,
+			"op": "ending",
+			"fields": [
+				[
+					"op",
+					"ending"
+				],
+				[
+					"kind",
+					"end"
+				]
+			],
+			"data_hex": ""
+		},
+		{
+			"kind": "message",
+			"channel": "pointer",
+			"id": 3,
+			"op": "at",
+			"fields": [
+				[
+					"op",
+					"at"
+				],
+				[
+					"x",
+					"1"
+				],
+				[
+					"y",
+					"2"
+				]
+			],
+			"data_hex": ""
+		},
+		{
+			"kind": "message",
+			"channel": "audio",
+			"id": 1,
+			"op": "mixer",
+			"fields": [
+				[
+					"op",
+					"mixer"
+				],
+				[
+					"master",
+					"10"
+				]
+			],
+			"data_hex": ""
+		}
+	]
+}

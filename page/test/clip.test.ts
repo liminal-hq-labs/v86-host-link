@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { beforeEach, describe, expect, test } from "bun:test";
+import { parseCaps } from "../src/caps.ts";
 import { ClipboardSync, GESTURE_MS, LIMITS, dibToPixels, htmlToRtf, pixelsToDib, rtfToHtml, textForGuest, type ClipLink, type ClipboardPort } from "../src/index.ts";
 import type { LinkStats } from "../src/index.ts";
 import type { Message } from "../src/message.ts";
@@ -119,7 +120,7 @@ class FakeLink implements ClipLink {
 		this.cancelled.push(...ids);
 	}
 	stats(): LinkStats {
-		return { state: this.state, peer: this.state === "ready" || this.state === "stalled" ? { app: "HOSTLINK/0.1.0", proto: 1, role: "guest", caps: this.caps, window: 4352, max: 8388608 } : null, bytesIn: this.bytesIn, bytesOut: this.bytesOut, packetsIn: 0, packetsOut: 0, messagesIn: 0, messagesOut: 0, errors: {}, peerErrors: {}, dropped: 0, credit: { window: 4352, outstanding: 0, available: 4352 }, queued: this.queued, helloMs: null };
+		return { state: this.state, peer: this.state === "ready" || this.state === "stalled" ? { app: "HOSTLINK/0.1.0", proto: 1, role: "guest", caps: this.caps, parsed: parseCaps(this.caps), mods: [], window: 4352, max: 8388608 } : null, bytesIn: this.bytesIn, bytesOut: this.bytesOut, packetsIn: 0, packetsOut: 0, messagesIn: 0, messagesOut: 0, errors: {}, peerErrors: {}, dropped: 0, credit: { window: 4352, outstanding: 0, available: 4352 }, queued: this.queued, helloMs: null };
 	}
 	deliver(op: string, fields: Record<string, string | number>, data = new Uint8Array(0), channel = "clip") {
 		const message: Message = { channel: channel as any, id: 0, op, fields: [["op", op], ...Object.entries(fields).map(([k, v]) => [k, String(v)] as [string, string])], data };

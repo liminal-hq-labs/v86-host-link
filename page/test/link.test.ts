@@ -52,7 +52,7 @@ interface Rig {
 	clock: { now: number };
 }
 
-function rig(options: { max?: number } = {}): Rig {
+function rig(options: { max?: number; caps?: string[] } = {}): Rig {
 	const guest = new Guest();
 	const clock = { now: 1000 };
 	const link = new Link({ write: (b) => guest.take(b), now: () => clock.now, ...options });

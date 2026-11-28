@@ -217,18 +217,12 @@ fn lossy(bytes: &[u8]) -> Json {
 fn run(bytes: &[u8], chunks: &[usize], max: usize) -> (Vec<Json>, Vec<Json>) {
 	let mut payload = vec![0u8; MAX_PAYLOAD];
 	let mut parser = Parser::new(&mut payload);
-	let mut buffers: Vec<Vec<u8>> = (0..5).map(|_| vec![0u8; 16384]).collect();
-	let mut iter = buffers.iter_mut();
-	let mut mux = Mux::new(
-		[
-			iter.next().unwrap().as_mut_slice(),
-			iter.next().unwrap().as_mut_slice(),
-			iter.next().unwrap().as_mut_slice(),
-			iter.next().unwrap().as_mut_slice(),
-			iter.next().unwrap().as_mut_slice(),
-		],
-		max,
-	);
+	let mut buffers: Vec<Vec<u8>> = (0..Channel::COUNT).map(|_| vec![0u8; 16384]).collect();
+	let lanes: [&mut [u8]; Channel::COUNT] = {
+		let mut iter = buffers.iter_mut().map(|b| b.as_mut_slice());
+		std::array::from_fn(|_| iter.next().unwrap())
+	};
+	let mut mux = Mux::with_lanes(lanes, max);
 	let mut events: Vec<Json> = Vec::new();
 	let mut messages: Vec<Json> = Vec::new();
 	let mut at = 0usize;

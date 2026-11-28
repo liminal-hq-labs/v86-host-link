@@ -1,0 +1,10 @@
+LHQ-PKT 1 pointer 1 E 19 ea340c13
+op=at
+x=512
+y=384
+
+LHQ-PKT 1 pointer 2 E 26 02c5c9b8
+op=warp
+x=0
+y=4294967295
+

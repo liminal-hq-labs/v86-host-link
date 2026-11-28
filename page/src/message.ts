@@ -14,7 +14,7 @@ export const DEFAULT_MAX_MESSAGE = 8_388_608;
 /** The smallest `max` a `hello` may name. */
 export const MIN_MAX_MESSAGE = 65_536;
 
-export type ErrorCode = "crc" | "too-large" | "unknown" | "version" | "malformed";
+export type ErrorCode = "crc" | "too-large" | "unknown" | "version" | "malformed" | "refused";
 
 /** A parsed message: its `op`, every field in order (`op` first) and the bytes after the empty line. */
 export interface Message {
@@ -162,7 +162,7 @@ export class Assembler {
 
 export type MuxOutput = { message: Message } | { error: ErrorCode; channel: ChannelName; id: number } | null;
 
-/** The five channels' assemblers, plus the once-per-message `unknown` reply for a channel the codec does not know. */
+/** The channels' assemblers, plus the once-per-message `unknown` reply for a channel the codec does not know. */
 export class Mux {
 	#lanes = new Map<string, Assembler>();
 	#unknownId: number | null = null;

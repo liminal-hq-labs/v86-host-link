@@ -398,7 +398,7 @@ proptest! {
 	}
 
 	#[test]
-	fn encoded_messages_decode_to_themselves(channel in 0usize..5, id in any::<u32>(), data in proptest::collection::vec(any::<u8>(), 0..10_000), seq in any::<u32>()) {
+	fn encoded_messages_decode_to_themselves(channel in 0usize..Channel::COUNT, id in any::<u32>(), data in proptest::collection::vec(any::<u8>(), 0..10_000), seq in any::<u32>()) {
 		let channel = Channel::PRIORITY[channel];
 		let mut body = vec![0u8; 10_100];
 		let mut w = BodyWriter::new(&mut body, b"data").unwrap();
