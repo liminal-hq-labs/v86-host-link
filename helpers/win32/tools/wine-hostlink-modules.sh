@@ -39,11 +39,11 @@ fail() { echo "wine-hostlink-modules: FAIL: $*" >&2; exit 1; }
 [ -f "$HERE/dist/test/HLBRK.EXE" ] || fail "build helpers/win32/dist/test first (helpers/win32/build.sh)"
 
 # The images.
-for name in HLTEST HLTESTB HLTESTM; do bash "$HERE/tools/check-dll.sh" "$HERE/dist/test/$name.DLL" 0x62F00000; done
+for name in HLTEST HLTESTC HLTESTB HLTESTM; do bash "$HERE/tools/check-dll.sh" "$HERE/dist/test/$name.DLL" 0x62F00000; done
 bash "$HERE/tools/check-dll.sh" "$HERE/dist/test/HLTESTR.DLL" 0x00400000
 (
 	cd "$HERE"
-	for name in HLTEST HLTESTR HLTESTB HLTESTM; do
+	for name in HLTEST HLTESTC HLTESTR HLTESTB HLTESTM; do
 		bash tools/check-imports.sh "dist/test/$name.DLL" mods/hltest/imports.allow
 		bash tools/scan-pentium.sh "dist/test/$name.DLL"
 	done

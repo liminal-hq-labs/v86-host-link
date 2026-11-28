@@ -182,7 +182,7 @@ def is_hello(message):
 
 def scenario_loads_and_routes(wine, evidence):
 	"""HLTEST.DLL beside the helper: its channel and file in `hello`, the page's `sys get` answered, a broker subscriber, tools sending."""
-	folder = wine.folder("loads", {"HOSTLINK.EXE": "test/HOSTLINKW.EXE", "HLTEST.DLL": "test/HLTEST.DLL", "HLBRK.EXE": "test/HLBRK.EXE"})
+	folder = wine.folder("loads", {"HOSTLINK.EXE": "test/HOSTLINKW.EXE", "HLTEST.DLL": "test/HLTESTC.DLL", "HLBRK.EXE": "test/HLBRK.EXE"})
 	helper = Helper(wine, folder)
 	try:
 		hello = helper.wait(is_hello)
@@ -256,7 +256,7 @@ def scenario_loads_and_routes(wine, evidence):
 
 def scenario_subscribers(wine, evidence):
 	"""A subscriber whose window dies, and the four-subscriber limit."""
-	folder = wine.folder("subscribers", {"HOSTLINK.EXE": "test/HOSTLINKW.EXE", "HLTEST.DLL": "test/HLTEST.DLL", "HLBRK.EXE": "test/HLBRK.EXE"})
+	folder = wine.folder("subscribers", {"HOSTLINK.EXE": "test/HOSTLINKW.EXE", "HLTEST.DLL": "test/HLTESTC.DLL", "HLBRK.EXE": "test/HLBRK.EXE"})
 	helper = Helper(wine, folder)
 	try:
 		if helper.wait(is_hello) is None:
@@ -319,8 +319,8 @@ def scenario_refusals(wine, evidence):
 				break
 			lines.append(line.data.decode("utf-8", "replace"))
 		evidence.append("the helper's log:\n  " + "\n  ".join(lines))
-		want = {"HLAUDIO.DLL: MISSING", "HLSYS.DLL: VERSION", "HLTEST.DLL: VERSION"}
-		record("each refusal is logged to the page", want <= set(lines), repr(lines))
+		want = ("HLAUDIO.DLL: MISSING", "HLSYS.DLL: VERSION", "HLTEST.DLL: VERSION")
+		record("each refusal is logged to the page", all(any(line == w or line.startswith(w + " ") for line in lines) for w in want), repr(lines))
 		# The same files by HLBRK's own loader: the status of each, and no system box after any.
 		checks, checks_log = brk(wine, folder, "loads", ["load=HLAUDIO.DLL", "load=HLSYS.DLL", "load=HLTEST.DLL", "load=HLWRONG.DLL", "load=NOSUCH.DLL"])
 		out = finish(checks, checks_log)
@@ -331,7 +331,7 @@ def scenario_refusals(wine, evidence):
 	finally:
 		helper.stop()
 	# A second module for one channel: the first is kept, the second refused.
-	folder = wine.folder("duplicate", {"HOSTLINK.EXE": "test/HOSTLINKW.EXE", "HLSYS.DLL": "test/HLTEST.DLL", "HLTEST.DLL": "test/HLTEST.DLL"})
+	folder = wine.folder("duplicate", {"HOSTLINK.EXE": "test/HOSTLINKW.EXE", "HLSYS.DLL": "test/HLTESTC.DLL", "HLTEST.DLL": "test/HLTESTC.DLL"})
 	helper = Helper(wine, folder)
 	try:
 		hello = helper.wait(is_hello)
@@ -341,7 +341,7 @@ def scenario_refusals(wine, evidence):
 
 
 def scenario_cycles(wine, evidence):
-	folder = wine.folder("cycles", {"HLBRK.EXE": "test/HLBRK.EXE", "HLTEST.DLL": "test/HLTEST.DLL", "HLTESTR.DLL": "test/HLTESTR.DLL"})
+	folder = wine.folder("cycles", {"HLBRK.EXE": "test/HLBRK.EXE", "HLTEST.DLL": "test/HLTESTC.DLL", "HLTESTR.DLL": "test/HLTESTR.DLL"})
 	proc, log = brk(wine, folder, "cycles", ["cycles=200:HLTEST.DLL", "cycles=200:HLTESTR.DLL"])
 	out = finish(proc, log, 300)
 	evidence.append("cycles:\n  " + "\n  ".join(out))

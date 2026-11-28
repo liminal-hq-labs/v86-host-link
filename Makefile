@@ -3,7 +3,7 @@
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
-.PHONY: validate fmt clippy test vectors sessions page win32 headers lint-docker markdown shell actionlint conformance conformance-core conformance-wine demo e2e
+.PHONY: validate fmt clippy test vectors sessions page win32 win32-images wine-modules headers lint-docker markdown shell actionlint conformance conformance-core conformance-wine demo e2e
 
 validate: fmt clippy test vectors sessions page win32 headers
 	@echo "validate: ok"
@@ -20,7 +20,7 @@ fmt:
 # `manual_c_str_literals` is allowed in the Win32 helper: its nul-terminated strings are the bytes that were proved against Quill's.
 clippy:
 	cargo clippy --workspace --all-targets --locked -- -D warnings
-	$(WIN32) cargo clippy --release --locked -p hostlink-exe -- -D warnings -A clippy::manual_c_str_literals
+	$(WIN32) cargo clippy --release --locked --workspace -- -D warnings -A clippy::manual_c_str_literals
 
 test:
 	cargo nextest run --workspace --locked
@@ -37,12 +37,27 @@ page:
 	cd page && bun run typecheck
 	cd page && bun run check:built
 
-# Builds HOSTLINK.EXE and HLCLIP.EXE (24 KiB budget for HOSTLINK.EXE), then checks the imports and the instruction set.
+# Builds HOSTLINK.EXE and HLCLIP.EXE (their budgets are in build.sh) and the test pieces in dist/test/ (HLTEST.DLL and its variants, HLBRK.EXE,
+# a helper Wine can read), then checks the imports, the instruction set and each module's image.
 win32:
 	$(WIN32_ENV) bash helpers/win32/build.sh
 	bash helpers/win32/tools/check-imports.sh
 	bash helpers/win32/tools/scan-pentium.sh
 	python3 -I helpers/win32/tools/pe-digest.py helpers/win32/dist/HOSTLINK.EXE helpers/win32/dist/HLCLIP.EXE
+	$(MAKE) win32-images
+
+# One import list for each binary, one instruction scan for each, and `check-dll.sh` for each module (its base, its two exports, its entry stub).
+win32-images:
+	for name in HLTEST HLTESTC HLTESTB HLTESTM; do bash helpers/win32/tools/check-dll.sh helpers/win32/dist/test/$$name.DLL 0x62F00000 || exit 1; done
+	bash helpers/win32/tools/check-dll.sh helpers/win32/dist/test/HLTESTR.DLL 0x00400000
+	cd helpers/win32 && for name in HLTEST HLTESTC HLTESTR HLTESTB HLTESTM; do bash tools/check-imports.sh dist/test/$$name.DLL mods/hltest/imports.allow && bash tools/scan-pentium.sh dist/test/$$name.DLL || exit 1; done
+	cd helpers/win32 && bash tools/check-imports.sh dist/test/HLBRK.EXE mods/hlbrk/imports.allow && bash tools/scan-pentium.sh dist/test/HLBRK.EXE
+	cd helpers/win32 && bash tools/check-imports.sh dist/test/HOSTLINKW.EXE && bash tools/scan-pentium.sh dist/test/HOSTLINKW.EXE
+
+# The loader and the broker under Wine: 200 load-and-free cycles, refused modules, the module's hello and routing, subscribers. Not part of
+# `validate` (needs Wine and Xvfb). HOSTLINK_MODULES_LOG names a file for the run's log.
+wine-modules: win32
+	DISPLAY= WAYLAND_DISPLAY= bash helpers/win32/tools/wine-hostlink-modules.sh $(if $(HOSTLINK_MODULES_LOG),--log "$(HOSTLINK_MODULES_LOG)")
 
 headers:
 	bash scripts/check-headers.sh

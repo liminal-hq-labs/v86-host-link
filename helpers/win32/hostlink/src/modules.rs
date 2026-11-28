@@ -54,14 +54,28 @@ unsafe fn table(loaded: &Loaded) -> &ChanTableV1 {
 	&*(loaded.table as usize as *const ChanTableV1)
 }
 
-/// Writes `NAME.DLL: STATUS` for the log.
-fn say(name: &[u8], status: Status, level: u32) {
-	let mut line = [0u8; 48];
+/// Writes `NAME.DLL: STATUS` (and the system's error number, when there was one) for the log.
+fn say(name: &[u8], status: Status, os_error: u32, level: u32) {
+	let mut line = [0u8; 56];
 	let mut at = 0usize;
-	for &b in name.iter().chain(b": ").chain(status.name().as_bytes()) {
+	let mut push = |b: u8| {
 		if let Some(slot) = line.get_mut(at) {
 			*slot = b;
 			at += 1;
+		}
+	};
+	for &b in name.iter().chain(b": ").chain(status.name().as_bytes()) {
+		push(b);
+	}
+	if os_error > 0 {
+		push(b' ');
+		let mut divisor = 1_000_000_000u32;
+		while divisor > 0 {
+			let digit = (os_error / divisor % 10) as u8;
+			if digit > 0 || os_error >= divisor {
+				push(b'0' + digit);
+			}
+			divisor /= 10;
 		}
 	}
 	helper().log(level, line.get(..at).unwrap_or(&[]));
@@ -80,7 +94,12 @@ pub unsafe fn load_all(hwnd: Handle) {
 			Err(failure) => {
 				// An absent module is the ordinary case of a kit with fewer parts; the others say why they were turned away.
 				let missing = failure.status == Status::Missing;
-				say(name, failure.status, if missing { LOG_INFO } else { LOG_WARN });
+				say(
+					name,
+					failure.status,
+					failure.os_error,
+					if missing { LOG_INFO } else { LOG_WARN },
+				);
 			}
 			Ok(loaded) => accept(slot, name, loaded),
 		}
@@ -97,7 +116,7 @@ unsafe fn accept(slot: usize, name: &[u8], loaded: Loaded) {
 		}
 	};
 	if started != Status::Ok {
-		say(name, started, LOG_WARN);
+		say(name, started, 0, LOG_WARN);
 		module::free(loaded);
 		return;
 	}
@@ -109,7 +128,7 @@ unsafe fn accept(slot: usize, name: &[u8], loaded: Loaded) {
 		loaded.info.features_bytes(),
 	) {
 		helper().log(LOG_WARN, refusal.text().as_bytes());
-		say(name, Status::Refused, LOG_WARN);
+		say(name, Status::Refused, 0, LOG_WARN);
 		stop_one(loaded);
 		return;
 	}

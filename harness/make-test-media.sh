@@ -5,7 +5,8 @@
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 #
 # usage: bash harness/make-test-media.sh      (build the helpers first: `make win32`)
-# Each holds HOSTLINK.EXE and HLCLIP.EXE, the way the kit's disc will carry the helper.
+# Each holds HOSTLINK.EXE and HLCLIP.EXE, the way the kit's disc will carry the helper, and the test channel module HLTEST.DLL when
+# `build.sh` made it (dist/test/): the helper loads it from its own folder and lists its channel, so the check can see a module work.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -19,9 +20,10 @@ mkdir -p "$out"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 cp "$dist/HOSTLINK.EXE" "$dist/HLCLIP.EXE" "$stage/"
+if [ -f "$dist/test/HLTEST.DLL" ]; then cp "$dist/test/HLTEST.DLL" "$stage/"; fi
 
 xorriso -as mkisofs -quiet -J -r -V HOSTLINK -o "$out/HOSTLINK.ISO" "$stage"
 rm -f "$out/HOSTLINK.IMG"
 mformat -C -f 1440 -v HOSTLINK -i "$out/HOSTLINK.IMG" ::
-mcopy -i "$out/HOSTLINK.IMG" "$stage/HOSTLINK.EXE" "$stage/HLCLIP.EXE" ::
+mcopy -i "$out/HOSTLINK.IMG" "$stage"/* ::
 ls -l "$out"

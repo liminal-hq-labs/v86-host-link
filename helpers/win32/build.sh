@@ -61,7 +61,10 @@ hltest() { # the file's stem, then the variables to set (VAR=value ...) and carg
 	got=$(wc -c < "dist/test/$name.DLL")
 	[ "$got" -le "$BUDGET_MODULE" ] || over "$name.DLL" "$got" "$BUDGET_MODULE"
 }
-hltest HLTEST HOSTLINK_BUILD_ID="$clean" --
+# HLTEST.DLL carries the product's own id, so a dirty tree's HOSTLINK.EXE (development policy) and a clean one both take it from a disc; the others carry the
+# clean id (or its neighbour) because the Wine helper is built clean.
+hltest HLTEST HOSTLINK_BUILD_ID="$HOSTLINK_BUILD_ID" HLTEST_MAP=HLTEST.MAP --
+hltest HLTESTC HOSTLINK_BUILD_ID="$clean" HLTEST_MAP=HLTESTC.MAP --
 hltest HLTESTR HOSTLINK_BUILD_ID="$clean" HLTEST_BASE=0x00400000 HLTEST_MAP=HLTESTR.MAP --
 hltest HLTESTB HOSTLINK_BUILD_ID="$other" HLTEST_MAP=HLTESTB.MAP --
 hltest HLTESTM HOSTLINK_BUILD_ID="$clean" HLTEST_MAP=HLTESTM.MAP -- --features wrong-major
