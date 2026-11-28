@@ -88,6 +88,7 @@ Each decision is numbered and stays here even when superseded, with a note on wh
 | CI-2 | Local gate | `make validate` is the one local gate | Every agent runs the same checks |
 | CI-4 | Proof of the same bytes | `HOSTLINK.EXE`'s normalised digest equals Quill's when this repository's sources are built in Quill's tree; built here it differs only in the order of functions and constants (`PROVENANCE.md`) | Cargo hashes crate paths and names into symbols, so no build in another folder can match byte for byte |
 | CI-5 | Win32 lints | `clippy` on the helpers with `clippy::manual_c_str_literals` allowed for the copied helper | The four hits are in code proved byte for byte against Quill; fixed when the helper next changes |
+| CI-6 | Conformance targets | `make conformance` replays the sessions against the guest core on the host (`hostlink-sim`); `make conformance-wine` runs `HOSTLINK.EXE` under Wine separately, and the real helper is held to the link end to end in v86 (WP-DEMO-1) | Wine 11.21's overlapped `ReadFile` on a pty-backed COM1 never completes, so a Wine run cannot be a gate |
 | CI-3 | Build output | One shared Cargo target per toolchain under `~/.cache/v86-host-link-target/`, never a `target/` in a worktree | The machine's disk is near full and several agents build at once |
 
 ## Owner decisions

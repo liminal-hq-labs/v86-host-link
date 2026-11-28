@@ -65,7 +65,7 @@ actionlint:
 SIM = $(or $(CARGO_TARGET_DIR),target)/debug/examples/hostlink-sim
 CONFORMANCE_REPORT_ARG = $(if $(CONFORMANCE_REPORT),--report "$(CONFORMANCE_REPORT)")
 
-conformance: sessions conformance-core conformance-wine
+conformance: sessions conformance-core
 
 conformance-core:
 	cargo build -p host-link-guest --example hostlink-sim
