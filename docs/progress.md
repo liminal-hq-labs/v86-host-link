@@ -2,6 +2,12 @@
 
 Newest first. Each entry says what is done, where its evidence is (`~/Documents/Liminal HQ/v86-host-link/`) and what is next.
 
+## 2026-11-28 — Phase 2: the link end to end in a guest
+
+- **Done.** WP-DEMO-1: `demo/` is a static page (Patch cable palette) that restores a v86 machine, attaches the page library and shows the *Link* row, clipboard buttons and Insert disc; `make e2e` restores Quill's staged ReactOS 0.4.16 desktop in headless Chromium 156 and Firefox 159, inserts a CD built from this repository's `HOSTLINK.EXE` (as `D:`; a floppy as `A:` works too), starts it through Win+R, and passes 11 of 11 checks in each: the link up with `HOSTLINK/0.1.0`, the page's text pasted into Notepad, Notepad's copy back byte for byte, an RTF offer, zero link errors, no request off `127.0.0.1`, nothing sent before the guest spoke. Evidence: `phase-2-demo/`.
+- **Found.** Quill's staged desktop was saved with COM1's interrupt pending (`ints` 4100), so the page clears it after a restore (CI-8); the demo rebuild in Quill must save its state with an idle line. The helper's first `hello` can be sent before it reads its port, losing the page's answer until the 5 s retry; WP-KIT-3 fixes it in the helper.
+- **Next.** WP-KIT-3 (modules, broker, the hello fix) and WP-KIT-7a (the setup and the CD) are running.
+
 ## 2026-11-28 — Phase 2: caps tokens, the kit's channels, conformance sessions
 
 - **Done.** WP-KIT-2: `SPEC.md` specifies the `caps` tokens and negotiation, `mods`, the channels `audio` (with `audio stats`), `power`, `sys`, `log` and `pointer`, the new send order and `refused` (HL-10 to HL-12, HL-16 to HL-19). Both codecs and the vectors know them. The page library has `caps.ts`, a `caps` option and `setCaps` (a new `hello`); the guest core parses the page's caps and builds its own in a fixed buffer. 37 conformance sessions (`sessions/gen_sessions.py`) replay through `tools/hostlink-conformance`: 32 pass and 5 are skipped by caps against the guest core on the host. Sizes: the page module 36,499 bytes (+1,378), `HOSTLINK.EXE` 24,064 bytes (+2,048, 512 bytes under 24 KiB). Evidence: `phase-2-caps/`.
