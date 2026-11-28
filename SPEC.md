@@ -1,10 +1,10 @@
-# {{PROJECT_TITLE}} specification
+# v86 Host Link specification
 
 <!-- The source of truth for behaviour. A change that alters behaviour updates this file in the same change. Delete the guidance comments as sections fill in. -->
 
 ## Purpose
 
-{{PROJECT_DESCRIPTION}}.
+Guest tools, the other way round: a host link and its kit for any v86 machine.
 
 <!-- One paragraph: the problem, who has it and what this does about it. -->
 

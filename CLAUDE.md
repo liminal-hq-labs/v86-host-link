@@ -4,7 +4,7 @@ A summary of [AGENTS.md](AGENTS.md), which is canonical. Keep the two in sync.
 
 ## What this is
 
-{{PROJECT_TITLE}} is a Liminal HQ Labs experiment: {{PROJECT_DESCRIPTION}}. Experimental, so anything may change. Behaviour lives in `SPEC.md`, decisions in `docs/decisions.md`.
+v86 Host Link is a Liminal HQ Labs experiment: Guest tools, the other way round: a host link and its kit for any v86 machine. Experimental, so anything may change. Behaviour lives in `SPEC.md`, decisions in `docs/decisions.md`.
 
 ## Rules to remember
 

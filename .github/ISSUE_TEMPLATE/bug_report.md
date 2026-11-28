@@ -14,7 +14,7 @@ labels: bug
 
 ## Environment
 
-- {{PROJECT_TITLE}} version or commit:
+- v86 Host Link version or commit:
 - How it was installed (package, release download, source):
 - Operating system and version:
 
