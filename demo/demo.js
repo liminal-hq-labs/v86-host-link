@@ -8,6 +8,9 @@ import { attach } from "/page/host-link.js";
 // kit: begin
 import * as kit from "./kit.js";
 // kit: end
+// sys: begin
+import * as sys from "./kit-sys.js";
+// sys: end
 
 // Every visible string is here.
 const messages = {
@@ -79,6 +82,9 @@ function render() {
 	// kit: begin
 	kit.render();
 	// kit: end
+	// sys: begin
+	sys.render();
+	// sys: end
 	const link = demo.link;
 	if (!link) return;
 	const s = link.stats();
@@ -141,10 +147,17 @@ async function start() {
 	const caps = ["clip", "file", "time", "display", "audio"];
 	// kit: end
 	demo.link = attach(emulator, { mode: query.get("mode") || "cold", caps });
+	// sys: begin
+	// The System and log and Power switches add their tokens to the list above, and the Audio and Clipboard switches take them away (PAGE-3).
+	sys.attach(demo);
+	// sys: end
 	demo.link.on("message", (m) => {
 		// kit: begin
 		kit.onMessage(m);
 		// kit: end
+		// sys: begin
+		sys.onMessage(m);
+		// sys: end
 		const entry = { t: Math.round(performance.now()), channel: m.channel, op: m.op, fields: Object.fromEntries(m.fields), len: m.data.length, data: m.data };
 		log.push(entry);
 		if (log.length > 300) log.shift();

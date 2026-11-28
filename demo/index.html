@@ -69,6 +69,33 @@
 					</div>
 					<p class="note" data-media-note role="status"></p>
 				</section>
+				<!-- sys: begin -->
+				<details class="panel" data-sys>
+					<summary><h2 data-sys-text="panel"></h2></summary>
+					<p class="note" data-sys-text="panelOpenHint"></p>
+					<dl class="rows" data-sys-rows></dl>
+				</details>
+				<section class="panel" aria-labelledby="sys-switches-title">
+					<h2 id="sys-switches-title" data-sys-text="switches"></h2>
+					<div data-sys-switches></div>
+					<p class="note" data-sys-text="switchesNote"></p>
+				</section>
+				<section class="panel" aria-labelledby="sys-power-title">
+					<h2 id="sys-power-title" data-sys-text="power"></h2>
+					<div class="buttons">
+						<button type="button" class="power" data-sys-shutdown data-sys-text="shutdown"></button>
+					</div>
+					<div class="confirm" data-sys-confirm role="alertdialog" aria-labelledby="sys-confirm-text" hidden>
+						<p id="sys-confirm-text" data-sys-text="shutdownConfirm"></p>
+						<div class="buttons">
+							<button type="button" class="power" data-sys-yes data-sys-text="shutdownYes"></button>
+							<button type="button" data-sys-no data-sys-text="shutdownNo"></button>
+						</div>
+					</div>
+					<p class="note" data-sys-power-hint></p>
+					<p class="note" data-sys-power-note role="status"></p>
+				</section>
+				<!-- sys: end -->
 			</aside>
 		</main>
 		<script type="module" src="demo.js"></script>

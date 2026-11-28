@@ -281,3 +281,74 @@ button:disabled {
 	outline: 2px solid var(--teal);
 	outline-offset: 2px;
 }
+
+/* sys: begin */
+[data-sys] summary {
+	cursor: pointer;
+	list-style-position: inside;
+}
+
+[data-sys] summary h2 {
+	display: inline;
+}
+
+.rows [data-sys-row="system"] {
+	color: var(--teal);
+	display: grid;
+	gap: 2px;
+}
+
+.rows [data-sys-row="log"] {
+	color: var(--copper);
+}
+
+[data-sys-log] {
+	margin: 0 0 4px;
+	max-height: 12em;
+	overflow: auto;
+	white-space: pre-wrap;
+	background: var(--raise);
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	padding: 6px 8px;
+	font: inherit;
+}
+
+[data-sys-log-row] .buttons {
+	margin-top: 4px;
+	align-items: center;
+}
+
+[data-sys-log-row] select {
+	width: auto;
+}
+
+.switch {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0 0 4px;
+	accent-color: var(--teal);
+}
+
+.switch:has(input:disabled) {
+	opacity: 0.6;
+}
+
+button.power {
+	background: var(--copper-tint);
+	color: var(--copper);
+	border-color: var(--copper);
+}
+
+.confirm {
+	margin-top: 8px;
+	border: 1px solid var(--copper);
+	border-radius: 4px;
+	padding: 8px;
+}
+
+.confirm p {
+	margin: 0;
+}
+/* sys: end */
