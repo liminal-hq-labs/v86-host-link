@@ -3,9 +3,9 @@
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
-.PHONY: validate fmt clippy test vectors sessions page kit-rules win32 win32-images wine-modules headers lint-docker markdown shell actionlint conformance conformance-core conformance-wine demo e2e e2e-audio e2e-tray wine-tray tray-icons kit kit-e2e
+.PHONY: validate fmt clippy test vectors sessions page kit-rules sys-rules win32 win32-images wine-modules wine-sys headers lint-docker markdown shell actionlint conformance conformance-core conformance-wine demo e2e e2e-audio e2e-sys e2e-tray wine-tray tray-icons kit kit-e2e
 
-validate: fmt clippy test vectors sessions page kit-rules win32 headers
+validate: fmt clippy test vectors sessions page kit-rules sys-rules win32 headers
 	@echo "validate: ok"
 
 # The Win32 helpers are their own workspace and build `core` from source, which needs RUSTC_BOOTSTRAP on a stable toolchain.
@@ -41,7 +41,12 @@ page:
 kit-rules:
 	cd harness && bun test rules.test.ts
 
-# Builds HOSTLINK.EXE, HLAUDIO.DLL and HLCLIP.EXE (their budgets are in build.sh) and the test pieces in dist/test/ (HLTEST.DLL and its variants, HLBRK.EXE,
+# The demo's system glue (the switches' tokens, the poller's timers, the log buffer, the System row's words): pure functions, no browser.
+sys-rules:
+	cd harness && bun install --frozen-lockfile
+	cd harness && bun test --preload ./sys-preload.ts sys.test.ts
+
+# Builds HOSTLINK.EXE, HLAUDIO.DLL, HLSYS.DLL, HLPOWER.DLL, HLLOG.DLL and HLCLIP.EXE (their budgets are in build.sh) and the test pieces in dist/test/ (HLTEST.DLL and its variants, HLBRK.EXE,
 # a helper Wine can read), then checks the imports, the instruction set and each module's image.
 win32:
 	$(WIN32_ENV) bash helpers/win32/build.sh
@@ -52,6 +57,7 @@ win32:
 
 # One import list for each binary, one instruction scan for each, and `check-dll.sh` for each module (its base, its two exports, its entry stub).
 win32-images:
+	for pair in HLSYS:0x62100000:sys HLPOWER:0x62200000:power HLLOG:0x62300000:log; do name=$${pair%%:*}; rest=$${pair#*:}; for file in dist/$$name.DLL dist/test/$${name}C.DLL; do bash helpers/win32/tools/check-dll.sh helpers/win32/$$file $${rest%%:*} && (cd helpers/win32 && bash tools/check-imports.sh $$file mods/hlsys/$${rest#*:}.allow && bash tools/scan-pentium.sh $$file) || exit 1; done; done
 	for name in HLTEST HLTESTC HLTESTB HLTESTM; do bash helpers/win32/tools/check-dll.sh helpers/win32/dist/test/$$name.DLL 0x62F00000 || exit 1; done
 	bash helpers/win32/tools/check-dll.sh helpers/win32/dist/test/HLTESTR.DLL 0x00400000
 	for name in dist/HLAUDIO.DLL dist/test/HLAUDIOC.DLL dist/test/HLAUDIOP.DLL; do bash helpers/win32/tools/check-dll.sh helpers/win32/$$name 0x62000000 || exit 1; done
@@ -76,6 +82,11 @@ wine-tray: win32
 # The tray's four icons: the committed files in helpers/win32/tray/icons/ against what the SVG master renders to (needs rsvg-convert).
 tray-icons:
 	bash helpers/win32/tray/art/render.sh --check
+
+# The system, power and log modules under Wine: HLSYS.DLL's answers, `log level`, WM_QUERYENDSESSION as `power ending`, the switches' refusals,
+# and what Wine's ExitWindowsEx does with `power shutdown` (it ends the helper's own process only). Not part of `validate` (needs Wine and Xvfb).
+wine-sys: win32
+	DISPLAY= WAYLAND_DISPLAY= bash helpers/win32/tools/wine-hostlink-sys.sh $(if $(HOSTLINK_SYS_LOG),--log "$(HOSTLINK_SYS_LOG)")
 
 headers:
 	bash scripts/check-headers.sh
@@ -150,3 +161,12 @@ e2e-tray: win32
 	cd harness && bun install --frozen-lockfile
 	cd harness && PORT=$${PORT:-8191} bun check-tray.ts
 	cd harness && BROWSER=firefox PORT=$${PORT:-8191} bun check-tray.ts
+
+# Level 3 for the system, power and log channels: the rows, the switches, `/quit`, Shut down the PC (the ACPI write) and the kit's uninstall after `/quit`,
+# in Chromium and Firefox. Needs `make kit` for the third scenario. Not part of `validate`.
+e2e-sys: win32
+	bash scripts/fetch-v86.sh
+	bash harness/make-test-media.sh
+	cd harness && bun install --frozen-lockfile
+	cd harness && bun check-sys.ts
+	cd harness && BROWSER=firefox bun check-sys.ts

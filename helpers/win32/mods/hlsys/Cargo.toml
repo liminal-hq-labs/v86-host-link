@@ -1,0 +1,32 @@
+# HLSYS.DLL, HLPOWER.DLL and HLLOG.DLL: the kit's channel modules for system information, power and the helper's log, from one source.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+[package]
+name = "hostlink-mod-sys"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Channel modules for sys, power and log: one feature and one DLL for each"
+license = "Apache-2.0 OR MIT"
+
+[lib]
+name = "hlsys"
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+host-link-wire = { path = "../../../../crates/host-link-wire" }
+hostlink-modabi = { path = "../../../../crates/hostlink-modabi" }
+quill-w32rt = { path = "../../w32rt", features = ["dll"] }
+
+# Exactly one is built into a DLL (`build.sh` passes `--no-default-features --features NAME`): a module serves one channel (GUEST-4).
+[features]
+default = ["sys"]
+# HLSYS.DLL: the channel `sys`.
+sys = []
+# HLPOWER.DLL: the channel `power`.
+power = []
+# HLLOG.DLL: the channel `log`.
+log = []

@@ -12,6 +12,7 @@
 
 use super::*;
 use host_link_wire::{Output as MuxOut, ParseError};
+use std::format;
 use std::string::{String, ToString};
 use std::vec;
 use std::vec::Vec;
@@ -1939,4 +1940,96 @@ fn a_page_hello_ends_the_repeats() {
 
 fn is_hello_msg(message: &Msg) -> bool {
 	message.channel == Channel::Ctl && message.op == "hello"
+}
+
+#[test]
+fn bye_tells_a_page_in_a_session_and_nobody_else() {
+	let mut rig = Rig::new();
+	with_sys_module(&mut rig, "clip,sys", |helper, clip, port, _| {
+		helper.bye();
+		drain(helper, clip, port);
+		let sent = port.messages();
+		assert_eq!(sent.len(), 1);
+		assert_eq!(
+			(sent[0].channel, sent[0].op.as_str()),
+			(Channel::Ctl, "bye")
+		);
+		assert!(!helper.session());
+		// The session is over: a second `bye` and a module's late message say nothing.
+		helper.bye();
+		assert_eq!(
+			helper.module_send(b"sys", &encoded("info", &[], &[])),
+			Status::Refused
+		);
+		drain(helper, clip, port);
+		assert!(port.messages().is_empty());
+	});
+	// No page has said hello: nothing to say bye to.
+	let mut rig = Rig::new();
+	let mut helper = rig.kit_helper();
+	let mut clip = FakeClip::new();
+	let mut port = FakePort::default();
+	helper.start(&mut clip);
+	drain(&mut helper, &mut clip, &mut port);
+	port.messages();
+	helper.bye();
+	drain(&mut helper, &mut clip, &mut port);
+	assert!(port.messages().is_empty());
+}
+
+#[test]
+fn the_kits_four_modules_and_the_test_module_share_the_channels_once() {
+	let mut modules = Modules::new();
+	assert_eq!(
+		modules.add(b"HLAUDIO", b"audio", 1, b"audio-set"),
+		Ok(Channel::Audio)
+	);
+	assert_eq!(
+		modules.add(b"HLSYS", b"sys", 1, b"sys-cpu"),
+		Ok(Channel::Sys)
+	);
+	assert_eq!(
+		modules.add(b"HLPOWER", b"power", 1, b"power-shutdown"),
+		Ok(Channel::Power)
+	);
+	assert_eq!(modules.add(b"HLLOG", b"log", 1, b""), Ok(Channel::Log));
+	// The test module's channel is already served by HLSYS, which loads first: it is refused and the product's caps are unchanged.
+	assert_eq!(
+		modules.add(b"HLTEST", b"sys", 1, b"sys-cpu"),
+		Err(Refusal::Duplicate)
+	);
+	assert_eq!(
+		modules.caps().as_bytes(),
+		b"clip,audio,audio-set,sys,sys-cpu,power,power-shutdown,log"
+	);
+	assert_eq!(
+		modules.mods().as_bytes(),
+		b"HLAUDIO/0.1.0,HLSYS/0.1.0,HLPOWER/0.1.0,HLLOG/0.1.0"
+	);
+	assert_eq!(modules.count(), 4);
+}
+
+#[test]
+fn the_helper_keeps_six_boot_lines_for_the_page_and_drops_the_rest() {
+	let mut rig = Rig::new();
+	let mut helper = rig.kit_helper();
+	let mut clip = FakeClip::new();
+	let mut port = FakePort::default();
+	let mut page = Page { next: 0 };
+	helper.start(&mut clip);
+	// Five modules that are absent or refused, and one more line: the first six are kept, in order.
+	for n in 0..7 {
+		helper.log(2, format!("HLMOD{n}.DLL: MISSING").as_bytes());
+	}
+	helper.on_bytes(&hello_with(&mut page, Some("clip,log")), &mut clip, 1000);
+	drain(&mut helper, &mut clip, &mut port);
+	let lines: Vec<_> = port
+		.messages()
+		.into_iter()
+		.filter(|m| m.channel == Channel::Log)
+		.map(|m| String::from_utf8(m.data).unwrap())
+		.collect();
+	assert_eq!(lines.len(), 6);
+	assert_eq!(lines[0], "HLMOD0.DLL: MISSING");
+	assert_eq!(lines[5], "HLMOD5.DLL: MISSING");
 }

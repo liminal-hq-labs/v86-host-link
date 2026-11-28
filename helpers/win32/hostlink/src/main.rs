@@ -88,8 +88,10 @@ unsafe extern "system" fn wnd_proc(hwnd: Handle, msg: u32, wparam: usize, lparam
 			}
 			0
 		}
+		// The window is destroyed last, after the modules and the port are let go (`run`), so that a second instance's `/quit` can tell by the
+		// window that the helper has finished.
 		WM_CLOSE => {
-			DestroyWindow(hwnd);
+			PostQuitMessage(0);
 			0
 		}
 		WM_DESTROY => {
@@ -317,6 +319,9 @@ fn run() -> u32 {
 			let events = [com.read_event()];
 			MsgWaitForMultipleObjects(1, events.as_ptr(), 0, wait, QS_ALLINPUT);
 		}
+		// The page is told, then the modules and the port are let go.
+		helper().bye();
+		helper().pump(&mut com, &mut clipboard);
 		modules::stop_all();
 		clipboard.discard();
 		com.close();
@@ -329,11 +334,16 @@ fn run() -> u32 {
 pub extern "C" fn start() -> ! {
 	let args = arguments();
 	let code = if has_switch(args, b"quit") {
-		// SAFETY: finds the running helper's window and asks it to close.
+		// SAFETY: finds the running helper's window, asks it to close and waits (at most 5 s) for the window to go: the helper destroys it last.
 		unsafe {
 			let window = FindWindowA(CLASS.as_ptr(), null());
 			if !window.is_null() {
 				PostMessageA(window, WM_CLOSE, 0, 0);
+				let mut waited = 0;
+				while IsWindow(window) != 0 && waited < 5_000 {
+					Sleep(50);
+					waited += 50;
+				}
 			}
 		}
 		0

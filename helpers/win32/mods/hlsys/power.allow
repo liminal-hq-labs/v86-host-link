@@ -1,0 +1,14 @@
+# The functions HLPOWER.DLL may import, as dll!Function: the version, the process, the window it listens on and ExitWindowsEx. The privilege calls (ADVAPI32 has none on Windows 95) are found with GetProcAddress (W9X-134).
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+kernel32.dll!ExitProcess
+kernel32.dll!FreeLibrary
+kernel32.dll!GetCurrentProcess
+kernel32.dll!GetLastError
+kernel32.dll!GetProcAddress
+kernel32.dll!GetVersion
+kernel32.dll!LoadLibraryA
+user32.dll!CallWindowProcA
+user32.dll!ExitWindowsEx
+user32.dll!IsWindow
+user32.dll!SetWindowLongA

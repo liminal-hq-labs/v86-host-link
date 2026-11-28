@@ -294,6 +294,27 @@ jobs:
         working-directory: harness
         run: bun test rules.test.ts
 
+  # sys: begin
+  kit-sys-rules:
+    name: Kit system glue rules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Test the switches, the poller, the log buffer and the System row's words
+        working-directory: harness
+        run: bun test --preload ./sys-preload.ts sys.test.ts
+  # sys: end
+
   # The Win32 helpers: their own workspace, built for a Pentium with `core` from source. The Wine run is local-only.
   win32-fmt:
     name: Win32 format

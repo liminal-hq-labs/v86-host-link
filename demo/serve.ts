@@ -35,7 +35,7 @@ const routes: [string, string, RegExp | null][] = [
 	["/v86/", path.join(here, "vendor/v86"), null],
 	["/machine/", machineDir, /^(web-manifest\.json|lib\/ac97\.js|data\/.+)$/],
 	["/media/", path.join(root, "harness/media"), null],
-	["/", here, /^(index\.html|demo\.js|demo\.css|kit\.js|rules\.js)$/],
+	["/", here, /^(index\.html|demo\.js|demo\.css|kit\.js|rules\.js|kit-sys\.js)$/],
 ];
 
 const types: Record<string, string> = {

@@ -16,17 +16,21 @@ required = true
 files    = [{ from = "dist/{target}/HOSTLINK.EXE", to = "{install}/" }]
 shortcut = [{ name = "Host Link", target = "{install}/HOSTLINK.EXE", in = "start_menu" }]
 
-# The next two components join when their packages are built: put their files in dist/windows-x86/ and remove the leading "# ".
-#
-# [[component]]
-# id    = "audio"
-# name  = "Sound card and audio"
-# files = [{ from = "dist/{target}/HLAUDIO.DLL", to = "{install}/" }]
-#
-# [[component]]
-# id    = "sys"
-# name  = "System information, power and log"
-# files = [{ from = "dist/{target}/HLSYS.DLL", to = "{install}/" }]
+# Sound card and audio (WP-KIT-4): the audio channel's module.
+[[component]]
+id    = "audio"
+name  = "Sound card and audio"
+files = [{ from = "dist/{target}/HLAUDIO.DLL", to = "{install}/" }]
+
+# System information, power and log (WP-KIT-5): one DLL for each channel, because a module serves one channel (GUEST-4).
+[[component]]
+id    = "sys"
+name  = "System information, power and log"
+files = [
+	{ from = "dist/{target}/HLSYS.DLL", to = "{install}/" },
+	{ from = "dist/{target}/HLPOWER.DLL", to = "{install}/" },
+	{ from = "dist/{target}/HLLOG.DLL", to = "{install}/" },
+]
 
 # Tray icon and sound card tool: HLTRAY.EXE, a client of the helper that puts the link in the notification area and opens the Sound card window.
 #

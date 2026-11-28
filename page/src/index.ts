@@ -13,6 +13,9 @@ export * from "./flow.ts";
 export * from "./frame.ts";
 export * from "./link.ts";
 export * from "./message.ts";
+// sys: begin
+export * from "./sys.ts";
+// sys: end
 
 /** The part of v86's `V86` object the link uses. */
 export interface SerialEmulator {

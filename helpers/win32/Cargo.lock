@@ -40,6 +40,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "hostlink-mod-sys"
+version = "0.0.0"
+dependencies = [
+ "host-link-wire",
+ "hostlink-modabi",
+ "quill-w32rt",
+]
+
+[[package]]
 name = "hostlink-mod-test"
 version = "0.0.0"
 dependencies = [
