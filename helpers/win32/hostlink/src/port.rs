@@ -42,7 +42,11 @@ impl Com {
 				0,
 				null(),
 				OPEN_EXISTING,
-				FILE_FLAG_OVERLAPPED,
+				if cfg!(feature = "wine-poll") {
+					0
+				} else {
+					FILE_FLAG_OVERLAPPED
+				},
 				null_mut(),
 			);
 			if handle == INVALID_HANDLE_VALUE {
@@ -65,8 +69,8 @@ impl Com {
 			// An overlapped read that completes with the first byte, or with nothing after 250 ms.
 			let timeouts = CommTimeouts {
 				read_interval: MAXDWORD,
-				read_multiplier: MAXDWORD,
-				read_constant: 250,
+				read_multiplier: if cfg!(feature = "wine-poll") { 0 } else { MAXDWORD },
+				read_constant: if cfg!(feature = "wine-poll") { 0 } else { 250 },
 				write_multiplier: 0,
 				write_constant: 0,
 			};
@@ -97,6 +101,12 @@ impl Com {
 	pub fn start_read(&mut self, buf: &mut [u8]) -> Result<Option<u32>, ()> {
 		if self.read_pending {
 			return Ok(None);
+		}
+		if cfg!(feature = "wine-poll") {
+			let mut done = 0u32;
+			// SAFETY: a plain read with no OVERLAPPED into the caller's buffer; the time-outs make it return at once.
+			let ok = unsafe { ReadFile(self.handle, buf.as_mut_ptr(), buf.len() as u32, &mut done, null_mut()) };
+			return if ok != 0 { Ok(Some(done)) } else { Err(()) };
 		}
 		// SAFETY: the buffer and the OVERLAPPED live in the caller's frame and in `self` until the read is collected or the port is closed
 		// (`close` waits for it first).
@@ -159,6 +169,14 @@ impl Port for Com {
 			let part = bytes.get(at..).unwrap_or(&[]);
 			let mut ov = overlapped(self.write_event);
 			let mut done = 0u32;
+			if cfg!(feature = "wine-poll") {
+				// SAFETY: a plain write of the caller's bytes.
+				if unsafe { WriteFile(self.handle, part.as_ptr(), part.len() as u32, &mut done, null_mut()) } == 0 || done == 0 {
+					return false;
+				}
+				at += done as usize;
+				continue;
+			}
 			// SAFETY: the buffer and the OVERLAPPED outlive the call, which waits for the write to finish.
 			let ok = unsafe {
 				let started = WriteFile(self.handle, part.as_ptr(), part.len() as u32, &mut done, &mut ov);

@@ -1,0 +1,26 @@
+# HLTEST.DLL: a channel module for `sys` that answers `sys get` with a fixed `sys info`. The test subject of the loader and the broker. Never on a product disc.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+[package]
+name = "hostlink-mod-test"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "A test channel module: sys, a fixed info echo, a tick and a window-message count"
+license = "Apache-2.0 OR MIT"
+
+[lib]
+name = "hltest"
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+host-link-wire = { path = "../../../../crates/host-link-wire" }
+hostlink-modabi = { path = "../../../../crates/hostlink-modabi" }
+quill-w32rt = { path = "../../w32rt", features = ["dll"] }
+
+[features]
+# A module that reports another interface major, to test that the loader refuses it.
+wrong-major = []

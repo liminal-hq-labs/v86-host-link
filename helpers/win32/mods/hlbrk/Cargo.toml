@@ -1,0 +1,20 @@
+# HLBRK.EXE: a test client for the helper's broker and the module loader. Never on a product disc.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+[package]
+name = "hostlink-brk"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Subscribes to the helper's broker, records what arrives, sends on a channel, posts a window message, and loads a module in a loop"
+license = "Apache-2.0 OR MIT"
+
+[[bin]]
+name = "hlbrk"
+path = "src/main.rs"
+
+[dependencies]
+hostlink-modabi = { path = "../../../../crates/hostlink-modabi" }
+quill-w32rt = { path = "../../w32rt", features = ["loader"] }

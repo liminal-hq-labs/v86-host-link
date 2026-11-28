@@ -22,3 +22,9 @@ path = "src/hlclip.rs"
 
 [dependencies]
 host-link-guest = { path = "../../../crates/host-link-guest" }
+hostlink-modabi = { path = "../../../crates/hostlink-modabi" }
+quill-w32rt = { path = "../w32rt", features = ["loader"] }
+
+[features]
+# Test only, for Wine: COM1 opened and read without OVERLAPPED, because Wine's overlapped ReadFile on a pty-backed port never completes (CI-6).
+wine-poll = []
