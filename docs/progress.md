@@ -2,6 +2,11 @@
 
 Newest first. Each entry says what is done, where its evidence is (`~/Documents/Liminal HQ/v86-host-link/`) and what is next.
 
+## 2026-11-28 — WP-KIT-1 in Quill
+
+- **Done.** WP-KIT-1 (the sound card's telemetry in Diagnostics and the Muted in the PC badge) is Quill pull request 222, stacked on pull request 198 and open: the `ac97` package gains `codec()` and `onCodec` (+592 bytes, 31,085 in all), a new `site/try-reactos/kit.js` (7,042 bytes) draws the *Audio* row only while the panel is open and shows the badge; 52 level 4 checks pass in Chromium and in Firefox, on the saved desktop and a cold boot. On a cold boot ReactOS's `ac97.sys` unmutes the codec 36 to 41 s after Start, before any sound, so the cold-boot badge was tested by writing the mute bit through the model. Evidence: `~/Documents/Liminal HQ/Quill/Web demo/host-link-kit/WP-KIT-1/`.
+- **Next.** Quill's `kit.js` is where WP-VEND-1 adds the kit's rows and switches.
+
 ## 2026-11-28 — Phase 1: the seed builds
 
 - **Done.** WP-SEED-2: the copied code builds and tests green here. The crates are `host-link-wire` and `host-link-guest`; `make validate` runs formatting, clippy, 49 Rust tests, the 47 vectors, the page library's 78 tests, its types and built-module drift, the Win32 helper's build within 24 KiB with its import and Pentium checks, and the headers; `make lint-docker` runs markdownlint, shellcheck and actionlint. `.github/workflows/ci.yml` has 15 jobs, one per check, actions pinned by SHA, never run. Sizes: `HOSTLINK.EXE` 22,016 bytes, `HLCLIP.EXE` 3,072, the page module 35,121 minified. The same-bytes proof holds through the overlay build (CI-4).
