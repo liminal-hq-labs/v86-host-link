@@ -107,8 +107,8 @@ A receiver keeps the bytes of the open message for each channel. When the messag
 | `display` | `fit` | p>g | `w`, `h` u32: the stage's size in device pixels |
 | `display` | `modes` | g>p | `list`: the modes `EnumDisplaySettingsA` lists, `WxHxBPP` joined by commas |
 | `display` | `changed` | g>p | `w`, `h`, `bpp` u32 |
-| `audio` | `devices` | g>p | `out`, `in`, `mixers` u32 (counts), [`outname`, `inname`: the first device's name], [`driver`: `MAJOR.MINOR` of the output driver] |
-| `audio` | `mixer` | g>p | [`master`, `wave`, `mic`, `rec`: percent of the mixer's own range, 0 to 100; the page applies any taper between its slider and these], [`mastermute`, `wavemute`, `micmute`: `0` or `1`], [`lines` u32: how many lines the mixer has, `0` for an empty one], `source` (`user` or `self`) |
+| `audio` | `devices` | g>p | `out`, `in`, `mixers` u32 (counts), [`outname`, `inname`: the first device's name], [`driver`: `MAJOR.MINOR` of the output driver]. Sent each time a `hello` from the page lists `audio` (so a page that switched audio off and on, or reloaded, has it again) and when the guest's devices change |
+| `audio` | `mixer` | g>p | [`master`, `wave`, `mic`, `rec`: percent of the mixer's own range, 0 to 100; the page applies any taper between its slider and these], [`mastermute`, `wavemute`, `micmute`: `0` or `1`], [`lines` u32: how many lines the mixer has, `0` for an empty one], `source` (`user` or `self`). Sent with `devices`; the first mixer a page hears is `user`, a repeat of what the page already knows is `self` |
 | `audio` | `set` | p>g | [`master`: percent of the mixer's own range], [`mastermute`: `0` or `1`], [`wavemute`: `0` or `1`]; at least one; answered with `mixer` (`source=self`) or `ctl op=error code=refused` (no mixer, or no such control). Needs the feature `audio-set` |
 | `audio` | `play` | p>g | `sound`: `test` (a 1 kHz tone of 1 s at 22,050 Hz, 16-bit stereo, which the helper makes in memory: an AC'97 driver opens only stereo) or a system sound (`asterisk`, `exclamation`, `hand`). Needs the feature `audio-play` |
 | `audio` | `played` | g>p | `sound`, `ok` (`0` or `1`) |

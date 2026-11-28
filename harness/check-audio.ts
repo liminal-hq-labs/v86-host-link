@@ -80,6 +80,19 @@ try {
 	const refused = await page.evaluate(() => (window as any).demo.link.stats().peerErrors);
 	record("audio-set-leaves-no-error", Object.keys(refused).length === 0, { peerErrors: refused });
 
+	// Audio switched off and on again: the helper's module hears the page's new hello and says the devices and the mixer once more (the page has
+	// no other way to ask). The mixer's repeat is `source=self`, so it moves no slider.
+	const toggled = await logLength();
+	await page.uncheck("[data-sys-switch=audio]");
+	await sleep(2500);
+	const whileOff = await audio(toggled);
+	await page.check("[data-sys-switch=audio]");
+	const resent = await rig.until("devices and mixer again", (n: number) => { const m = (window as any).demo.log.slice(n).filter((x: any) => x.channel === "audio"); return m.some((x: any) => x.op === "devices") && m.some((x: any) => x.op === "mixer"); }, 15000, toggled);
+	const again = await audio(toggled);
+	const againDevices = again.find((m: any) => m.op === "devices");
+	const againMixer = again.find((m: any) => m.op === "mixer");
+	record("audio-switched-off-and-on-again-re-sends-devices-and-mixer", resent !== null && whileOff.length === 0 && againDevices?.out === "1" && /AC'97/.test(againDevices?.outname ?? "") && Number(againMixer?.lines) > 0 && againMixer?.source === "self", { afterMs: resent, whileOff, devices: againDevices, mixer: againMixer });
+
 	// Keep in step: the switch enables with a mixer; on, it sends the slider; the slider follows a change from the guest.
 	const stepEnabled = await page.evaluate(() => !document.querySelector<HTMLInputElement>("[data-kit-step]")!.disabled);
 	record("keep-in-step-enabled-with-a-mixer", stepEnabled, { note: await text("[data-kit-step-note]") });

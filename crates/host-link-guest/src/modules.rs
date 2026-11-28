@@ -11,7 +11,7 @@ use crate::caps::CapsBuf;
 use host_link_wire::Channel;
 
 /// The most modules the helper holds.
-pub const MAX_MODULES: usize = 4;
+pub const MAX_MODULES: usize = 6;
 /// The version `mods` shows after a module's stem: the kit's, which a module of another build cannot differ from.
 pub const MODULE_VERSION: &str = "0.1.0";
 

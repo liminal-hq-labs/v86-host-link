@@ -6,7 +6,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 use host_link_guest::Task;
-use hostlink_modabi::{ChanTableV1, HostV1, Status, LOG_INFO, LOG_WARN};
+use hostlink_modabi::{ChanTableV1, HostV1, Status, LOG_INFO, LOG_WARN, TABLE_SIZE_BASE, TABLE_SIZE_LINK};
 use quill_w32rt::module::{self, Loaded};
 
 use crate::sys::*;
@@ -109,7 +109,7 @@ pub unsafe fn load_all(hwnd: Handle) {
 }
 
 unsafe fn accept(slot: usize, name: &[u8], loaded: Loaded) {
-	let started = if (loaded.table_len as usize) < core::mem::size_of::<ChanTableV1>() {
+	let started = if (loaded.table_len as usize) < TABLE_SIZE_BASE {
 		Status::Corrupt
 	} else {
 		match table(&loaded).start {
@@ -144,6 +144,19 @@ unsafe fn stop_one(loaded: Loaded) {
 		stop();
 	}
 	module::free(loaded);
+}
+
+/// Tells every module that has a `link` entry the link changed (`state` 1 up with the page's `caps`, 0 down). A table declared before the
+/// entry existed (`TABLE_SIZE_BASE` bytes, ABI minor 0) is never read past its end.
+pub unsafe fn link(state: u32, caps: &[u8]) {
+	for slot in SLOTS.iter() {
+		let Some(loaded) = &slot.loaded else { continue };
+		if loaded.table_len as usize >= TABLE_SIZE_LINK && ChanTableV1::has_link(table(loaded).size) {
+			if let Some(link) = table(loaded).link {
+				link(state, caps.as_ptr(), caps.len() as u32);
+			}
+		}
+	}
 }
 
 /// A module of the channel the task names gets the page's message. The module's status becomes the page's error reply, if any.

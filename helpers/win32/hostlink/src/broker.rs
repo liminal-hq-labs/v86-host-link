@@ -86,15 +86,23 @@ pub unsafe fn serve(scratch: &mut [u8]) {
 	}
 }
 
-/// Sends one `NOTICE` to a window; whether it took it.
-unsafe fn notify(window: Handle, bytes: &[u8]) -> bool {
+/// What came of a notice to one window.
+#[derive(PartialEq)]
+enum Sent {
+	Taken,
+	/// The window did not take it within the time (or is hung).
+	Missed,
+}
+
+/// Sends one `NOTICE` to a window.
+unsafe fn notify(window: Handle, bytes: &[u8]) -> Sent {
 	let data = CopyData {
 		data: NOTICE as usize,
 		len: bytes.len() as u32,
 		bytes: bytes.as_ptr(),
 	};
 	let mut result = 0usize;
-	SendMessageTimeoutA(
+	let taken = SendMessageTimeoutA(
 		window,
 		WM_COPYDATA,
 		OWN as usize,
@@ -102,11 +110,16 @@ unsafe fn notify(window: Handle, bytes: &[u8]) -> bool {
 		SMTO_ABORTIFHUNG,
 		TIMEOUT_MS,
 		&mut result,
-	) != 0
+	) != 0;
+	if taken {
+		Sent::Taken
+	} else {
+		Sent::Missed
+	}
 }
 
-/// Sends what a window task carries: a reply to one window, or a copy to every window in its slots. A window that is gone, or does not
-/// answer within the time, is dropped.
+/// Sends what a window task carries: a reply to one window, or a copy to every window in its slots. A window that is gone is dropped; one
+/// that does not take a notice in time is let go only on its third miss in a row (a tool busy for a moment is not an absent one).
 ///
 /// # Safety
 /// On the helper's thread; `bytes` is the task's body.
@@ -122,8 +135,12 @@ pub unsafe fn send(task: &Task, bytes: &[u8]) {
 					continue;
 				}
 				let handle = window as usize as Handle;
-				if IsWindow(handle) == 0 || !notify(handle, bytes) {
+				if IsWindow(handle) == 0 {
 					helper().drop_subscriber(window);
+				} else if notify(handle, bytes) == Sent::Taken {
+					helper().subscriber_took(window);
+				} else {
+					helper().subscriber_missed(window);
 				}
 			}
 		}

@@ -117,6 +117,7 @@ hltest HLTESTC HOSTLINK_BUILD_ID="$clean" HLTEST_MAP=HLTESTC.MAP --
 hltest HLTESTR HOSTLINK_BUILD_ID="$clean" HLTEST_BASE=0x00400000 HLTEST_MAP=HLTESTR.MAP --
 hltest HLTESTB HOSTLINK_BUILD_ID="$other" HLTEST_MAP=HLTESTB.MAP --
 hltest HLTESTM HOSTLINK_BUILD_ID="$clean" HLTEST_MAP=HLTESTM.MAP -- --features wrong-major
+hltest HLTESTO HOSTLINK_BUILD_ID="$clean" HLTEST_MAP=HLTESTO.MAP -- --features old-table
 # The audio module with the clean id, for the Wine helper's release policy, and the probe build (the same module with `audio probe`, which asks
 # the guest's mixer and wave drivers what they say; docs/audio-probe.md). The probe has no budget: it never goes on a disc but the probe's own.
 HOSTLINK_BUILD_ID="$clean" HLAUDIO_MAP=HLAUDIOC.MAP cargo build --release --locked -p hostlink-mod-audio

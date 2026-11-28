@@ -5,14 +5,17 @@
 
 //! Serves the `sys` channel with feature `sys-cpu`. `sys get` is answered with an `info` whose fields are fixed, except two that show
 //! the module's other entries were called: `uptime` is the number of `tick` calls it has had and `idle` the number of `WM_APP + 1`
-//! window messages it has handled. Any other `op` is [`Status::Unsupported`], so the helper answers the page `code=unknown`. It allocates
+//! window messages it has handled, `links` the number of `link` calls, `link` the last state (`up` or `down`) and `linkcaps` the caps it was
+//! given. With the feature `old-table` the table is declared as it was before `link` existed (so the helper must never call it). Any other `op` is [`Status::Unsupported`], so the helper answers the page `code=unknown`. It allocates
 //! nothing and holds its state in its own `.bss`.
 
 #![no_std]
 #![allow(static_mut_refs)]
 
 use host_link_wire::{Body, BodyWriter};
-use hostlink_modabi::{check_start, padded, ChanInfoV1, ChanStartV1, ChanTableV1, HostV1, Status, ABI_MAJOR, ABI_MINOR};
+use hostlink_modabi::{
+	check_start, padded, ChanInfoV1, ChanStartV1, ChanTableV1, HostV1, Status, ABI_MAJOR, ABI_MINOR, LINK_UP, TABLE_SIZE_BASE,
+};
 use quill_w32rt::dll::struct_at;
 
 quill_w32rt::runtime!(dll);
@@ -33,6 +36,10 @@ static mut HOST: *const HostV1 = core::ptr::null();
 static mut TICKS: u32 = 0;
 static mut WINDOWS: u32 = 0;
 static mut TABLE: ChanTableV1 = ChanTableV1::EMPTY;
+static mut LINKS: u32 = 0;
+static mut LINK_STATE: u32 = 0;
+static mut LINK_CAPS: [u8; 64] = [0; 64];
+static mut LINK_CAPS_LEN: usize = 0;
 
 unsafe extern "C" fn start(host: *const HostV1) -> u32 {
 	if host.is_null() || ((*host).size as usize) < core::mem::size_of::<HostV1>() {
@@ -68,6 +75,9 @@ unsafe fn send_info() -> u32 {
 		w.put_u32(b"idle", WINDOWS).ok()?;
 		w.put(b"clock", b"2026-11-28T00:00:00").ok()?;
 		w.put(b"bias", b"0").ok()?;
+		w.put_u32(b"links", LINKS).ok()?;
+		w.put(b"link", if LINK_STATE == LINK_UP { b"up" } else { b"down" }).ok()?;
+		w.put(b"linkcaps", LINK_CAPS.get(..LINK_CAPS_LEN)?).ok()?;
 		w.finish(&[]).ok()
 	})();
 	let (Some(len), Some(host)) = (built, HOST.as_ref()) else {
@@ -86,6 +96,21 @@ unsafe extern "C" fn window(msg: u32, _wparam: u32, _lparam: u32) -> u32 {
 	} else {
 		Status::Unsupported.raw()
 	}
+}
+
+unsafe extern "C" fn link(state: u32, caps: *const u8, len: u32) -> u32 {
+	LINKS += 1;
+	LINK_STATE = state;
+	LINK_CAPS_LEN = 0;
+	if !caps.is_null() {
+		let given = core::slice::from_raw_parts(caps, len as usize);
+		let kept = given.len().min(LINK_CAPS.len());
+		if let (Some(to), Some(from)) = (LINK_CAPS.get_mut(..kept), given.get(..kept)) {
+			to.copy_from_slice(from);
+			LINK_CAPS_LEN = kept;
+		}
+	}
+	Status::Ok.raw()
 }
 
 unsafe extern "C" fn tick(_now_ms: u32) -> u32 {
@@ -134,12 +159,17 @@ pub unsafe extern "C" fn HostLinkModuleStart(at: *mut ChanStartV1) -> u32 {
 		return status.raw();
 	}
 	TABLE = ChanTableV1 {
-		size: core::mem::size_of::<ChanTableV1>() as u32,
+		size: if cfg!(feature = "old-table") {
+			TABLE_SIZE_BASE as u32
+		} else {
+			core::mem::size_of::<ChanTableV1>() as u32
+		},
 		start: Some(start),
 		message: Some(message),
 		window: Some(window),
 		tick: Some(tick),
 		stop: Some(stop),
+		link: Some(link),
 	};
 	host.table = core::ptr::addr_of!(TABLE) as usize as u32;
 	host.table_len = TABLE.size;

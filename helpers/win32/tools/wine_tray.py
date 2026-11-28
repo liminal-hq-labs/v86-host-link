@@ -88,8 +88,7 @@ def scenario_alone(wine, evidence, shots):
 		record("the tip says it is waiting for the helper", "tip Host link: waiting for the helper" in lines, repr(lines[:3]))
 		record("/sound opens the Sound card window", "sound Sound Card" in lines, repr(lines[:4]))
 		rows = [line for line in lines if line.startswith("row ")]
-		record("the page's rows say the helper is not there", sum("Waiting for the helper" in row for row in rows) == 5, repr(rows))
-		record("the card and the mixer are the guest's own and need no helper (Wine has no sound hardware)", any("No sound card" in row for row in rows) and any("No volume control" in row for row in rows), repr(rows))
+		record("every row says the helper is not there (the card and the mixer come from the helper's audio module)", sum("Waiting for the helper" in row for row in rows) == 7, repr(rows))
 		record("the window has the Play and Close buttons", any("&Play a test sound" in row for row in rows) and any("&Close" in row for row in rows), repr(rows[-2:]))
 		if shots:
 			shot(wine, os.path.join(shots, "wine-no-helper.png"))
@@ -114,6 +113,8 @@ def scenario_fake_broker(wine, evidence, shots):
 		commands = [
 			"broker", "wait=3500",
 			"tip", "link=up:clip,file,time,display,audio,audio.2,audio-set,audio-play,power,sys,log,future-thing", "wait=700", "tip",
+			"msg=audio:out:op=devices&out=1&in=1&mixers=1&outname=TestCard&driver=5.1",
+			"msg=audio:out:op=mixer&master=70&mastermute=0&wave=40&wavemute=1&lines=2&source=user",
 			"msg=audio:in:op=host&output=on&mic=unavailable&volume=70",
 			"msg=audio:in:op=stats&frames=1000&underruns=0&rate=22050", "wait=700", "sound",
 			"msg=audio:in:op=stats&frames=23050&underruns=3&rate=22050", "wait=700", "sound",
@@ -137,12 +138,12 @@ def scenario_fake_broker(wine, evidence, shots):
 		record("the link going down says there is no page", tips[-1] == "tip Host link: no page connected", repr(tips[-1:]))
 		first = [line for line in lines if line.startswith("row ")]
 		text = "\n".join(first)
-		record("the card row says there is no card under Wine", "No sound card" in text, "")
+		record("the card row is the module's `audio devices` (name and driver)", "TestCard, driver 5.1" in text, "")
 		record("the page's microphone is shown", "The page has no microphone" in text and "The page's microphone is" in text, "")
 		record("the page's output is shown", "On" in text, "")
 		record("frames and underruns are shown", "23050" in text and "Underruns:" in text and " 3" in text, "")
 		record("playing, then quiet, and the rate", "Playing at 22050 Hz" in text and "Quiet at 22050 Hz" in text, "")
-		record("the volume row says there is no volume control under Wine", "No volume control" in text, "")
+		record("the volume row is the module's `audio mixer` (master, wave and its mute)", "Master 70%, wave 40% (muted)" in text, "")
 		opened = [line for line in rx if "op=watch" in line and "state=open" in line]
 		record("the open window asks the page to watch (audio watch state=open)", len(opened) >= 2, "%d requests" % len(opened))
 		record("the tray pings the page when the link comes up (audio watch)", any("op=watch" in line for line in rx), "")
@@ -177,6 +178,7 @@ def scenario_real_helper(wine, evidence, shots):
 		tips = [line for line in lines if line.startswith("tip ")]
 		record("the tip names the page's channels and the microphone", bool(tips) and tips[0].startswith("tip Host link connected, mic on: clipboard"), repr(tips))
 		text = "\n".join(line for line in lines if line.startswith("row "))
+		record("a tray that started after the helper is given the card and the mixer by the broker (no sound hardware under Wine: no card, no volume control)", "No sound card" in text and "No volume control" in text, text.replace("\n", " | "))
 		record("the page's frames, underruns and rate reach the window", "1234" in text and " 2" in text and "22050 Hz" in text, text.replace("\n", " | "))
 		record("the page's output and microphone reach the window", "The page's microphone is on" in text and "On" in text, "")
 		# The page says `closed` back to nobody; the window closing tells the page.

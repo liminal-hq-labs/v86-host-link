@@ -25,6 +25,11 @@ overflow-checks = true
 [profile.release.package.hostlink-mod-audio]
 overflow-checks = false
 
+# The guest core's arithmetic is on counters and lengths it has already bounded (every slice access is checked and `indexing_slicing` is
+# denied); a check it would otherwise carry is a panic path in HOSTLINK.EXE, which has no other way to fail than ending (WIN-2, WIN-29).
+[profile.release.package.host-link-guest]
+overflow-checks = false
+
 # HLSYS.DLL's arithmetic is on values the system hands it (memory sizes, times, a bias); it wraps or saturates in the code itself, and every
 # check it would otherwise carry is code against the module's 8 KiB budget.
 [profile.release.package.hostlink-mod-sys]

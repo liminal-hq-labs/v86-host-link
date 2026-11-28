@@ -215,6 +215,8 @@ def scenario_loads_and_routes(wine, evidence):
 		time.sleep(2.5)
 		helper.send("sys", "get")
 		info = helper.wait(lambda m: m.channel == "sys" and m.op == "info")
+		# The module heard the page's hello, with the caps the page wrote.
+		record("the module heard the page's hello with its caps (link up)", info is not None and info.get("link") == "up" and info.get("linkcaps") == "clip,file,time,display,sys,sys-cpu,log" and info.get("links") == "1", "links=%s link=%s caps=%s" % (info and info.get("links"), info and info.get("link"), info and info.get("linkcaps")))
 		record("the module counted three window messages", info is not None and info.get("idle") == "3", "idle=%s" % (info.get("idle") if info else None))
 		record("the module has had ticks", info is not None and info.get("uptime") not in (None, "0"), "uptime=%s" % (info.get("uptime") if info else None))
 		# An op the module does not know: the page hears `unknown`.
@@ -233,6 +235,10 @@ def scenario_loads_and_routes(wine, evidence):
 		record("a channel the page turned off is refused", error is not None and error.get("code") == "refused", repr(error))
 		helper.hello("clip,file,time,display,sys,sys-cpu,log")
 		helper.wait(is_hello)
+		# The module heard both of those hellos, the channel off and on again, with the caps as they were each time.
+		helper.send("sys", "get")
+		info = helper.wait(lambda m: m.channel == "sys" and m.op == "info")
+		record("the module heard the channel turned off and on again (three hellos, the last one's caps)", info is not None and info.get("links") == "3" and info.get("link") == "up" and info.get("linkcaps") == "clip,file,time,display,sys,sys-cpu,log", "links=%s caps=%s" % (info and info.get("links"), info and info.get("linkcaps")))
 		# A tool's message for the page.
 		sender, sender_log = brk(wine, folder, "sender", ["sub=sys", "send=sys:op=get&from=tool", "send=clip:op=get", "send=audio:op=get", "wait=500"])
 		tool_get = helper.wait(lambda m: m.channel == "sys" and m.op == "get", 15)
@@ -401,9 +407,89 @@ def scenario_audio(wine, evidence):
 		helper.send("audio", "wat")
 		error = helper.wait(lambda m: m.channel == "ctl" and m.op == "error")
 		record("an audio op the module does not know is answered unknown", error is not None and error.get("code") == "unknown", repr(error))
+		# Audio switched off and on again: the module hears each hello and says the devices and the mixer once more, as `self`.
+		helper.hello("clip")
+		helper.wait(is_hello)
+		quiet = helper.wait(lambda m: m.channel == "audio", 2.5)
+		record("with audio switched off the module says nothing to the page", quiet is None, repr(quiet))
+		helper.hello("clip,audio")
+		helper.wait(is_hello)
+		again_devices = helper.wait(lambda m: m.channel == "audio" and m.op == "devices", 5.0)
+		again_mixer = helper.wait(lambda m: m.channel == "audio" and m.op == "mixer", 5.0)
+		record("audio switched on again re-sends the devices", again_devices is not None and again_devices.fields[1:] == devices.fields[1:], repr(again_devices))
+		record("audio switched on again re-sends the mixer as source=self", again_mixer is not None and again_mixer.get("source") == "self" and again_mixer.get("lines") == mixer.get("lines"), repr(again_mixer))
+		# A hello that keeps audio on says them again too (a reloaded page has not heard them), and a bye then a hello likewise.
+		helper.send("ctl", "bye")
+		time.sleep(0.5)
+		helper.hello("clip,audio")
+		helper.wait(is_hello)
+		reloaded = helper.wait(lambda m: m.channel == "audio" and m.op == "devices", 5.0)
+		record("a page that says hello again after a bye is told the devices", reloaded is not None, repr(reloaded))
 		# The helper is still answering: a new hello, and a fresh mixer after nothing at all.
 		helper.hello("clip,audio")
 		record("the helper still answers after all of it", helper.wait(is_hello) is not None)
+	finally:
+		helper.stop()
+
+
+def scenario_old_table(wine, evidence):
+	"""A module built before `link` existed (its table is declared 24 bytes) loads, serves its channel and is never called on `link`."""
+	folder = wine.folder("oldtable", {"HOSTLINK.EXE": "test/HOSTLINKW.EXE", "HLTEST.DLL": "test/HLTESTO.DLL"})
+	helper = Helper(wine, folder)
+	try:
+		hello = helper.wait(is_hello)
+		record("a module with a table from before `link` still loads", hello is not None and hello.get("caps") == "clip,sys,sys-cpu", "caps=%s" % (hello and hello.get("caps")))
+		helper.hello("clip,sys")
+		helper.wait(is_hello)
+		helper.hello("clip")
+		helper.wait(is_hello)
+		helper.hello("clip,sys")
+		helper.wait(is_hello)
+		helper.send("sys", "get")
+		info = helper.wait(lambda m: m.channel == "sys" and m.op == "info")
+		record("the helper never calls the `link` past that table's size", info is not None and info.get("links") == "0", "links=%s" % (info and info.get("links")))
+		record("and the module still answers", info is not None and info.get("os") == "HLTEST", repr(info))
+	finally:
+		helper.stop()
+
+
+def scenario_patience(wine, evidence):
+	"""A subscriber that does not take two notices in a row stays; one that misses three in a row is let go."""
+	folder = wine.folder("patience", {"HOSTLINK.EXE": "test/HOSTLINKW.EXE", "HLTEST.DLL": "test/HLTESTC.DLL", "HLBRK.EXE": "test/HLBRK.EXE"})
+	helper = Helper(wine, folder)
+	try:
+		if helper.wait(is_hello) is None:
+			record("patience: hello arrives", False)
+			return
+		helper.hello("clip,sys")
+		helper.wait(is_hello)
+		# Two misses (the page's message and the module's answer), then the window wakes: it is kept and hears the next.
+		slow, slow_log = brk(wine, folder, "slow", ["sub=sys", "wait=300", "stall=1400", "wait=4000"])
+		time.sleep(0.6)
+		helper.send("sys", "get", [("tag", "early")])
+		helper.wait(lambda m: m.channel == "sys" and m.op == "info", 10.0)
+		time.sleep(1.6)
+		helper.send("sys", "get", [("tag", "late")])
+		helper.wait(lambda m: m.channel == "sys" and m.op == "info", 10.0)
+		lines = finish(slow, slow_log)
+		evidence.append("a subscriber that missed two notices:\n  " + "\n  ".join(lines))
+		record("a subscriber that missed two notices in a row is kept and hears the next", any("tag=late" in line and "dir=in" in line for line in lines), repr(lines[-4:]))
+		# Three misses: the page sends two messages while the window sleeps (four notices); the third miss ends the subscription.
+		gone, gone_log = brk(wine, folder, "gone", ["sub=sys", "wait=300", "stall=3400", "wait=3000"])
+		time.sleep(0.6)
+		helper.send("sys", "get", [("tag", "a")])
+		helper.send("sys", "get", [("tag", "b")])
+		for _ in range(2):
+			helper.wait(lambda m: m.channel == "sys" and m.op == "info", 10.0)
+		time.sleep(3.0)
+		helper.send("sys", "get", [("tag", "after")])
+		helper.wait(lambda m: m.channel == "sys" and m.op == "info", 10.0)
+		fresh, fresh_log = brk(wine, folder, "fresh", ["sub=sys", "wait=300"])
+		fresh_lines = finish(fresh, fresh_log)
+		lines = finish(gone, gone_log, 30)
+		evidence.append("a subscriber that missed three notices:\n  " + "\n  ".join(lines) + "\nthe next subscriber:\n  " + "\n  ".join(fresh_lines))
+		record("a subscriber that missed three notices in a row is let go (it never hears what comes after)", not any("tag=after" in line for line in lines), repr(lines[-4:]))
+		record("and the broker counts only the new subscriber", any("rx op=subscribed|n=1" in line for line in fresh_lines), repr(fresh_lines))
 	finally:
 		helper.stop()
 
@@ -436,7 +522,9 @@ def main():
 			("refusals", scenario_refusals),
 			("loads", scenario_loads_and_routes),
 			("audio", scenario_audio),
+			("oldtable", scenario_old_table),
 			("subscribers", scenario_subscribers),
+			("patience", scenario_patience),
 		):
 			if args.only and args.only != name:
 				continue

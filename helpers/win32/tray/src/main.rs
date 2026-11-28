@@ -317,6 +317,11 @@ struct Link {
 	rate: u32,
 	moved_at: u32,
 	heard_at: u32,
+	// The newest `audio devices` and `audio mixer` the helper's module said, kept whole (they stay when the page goes: the card does not).
+	devices: [u8; 160],
+	devices_len: usize,
+	mixer: [u8; 160],
+	mixer_len: usize,
 }
 
 impl Link {
@@ -336,16 +341,24 @@ impl Link {
 			rate: 0,
 			moved_at: 0,
 			heard_at: 0,
+			devices: [0; 160],
+			devices_len: 0,
+			mixer: [0; 160],
+			mixer_len: 0,
 		}
 	}
 
 	/// Forgets what the page and the guest said (the link went down or the helper went away); the helper window stays.
 	fn forget_facts(&mut self) {
+		let (devices, mixer) = (self.devices, self.mixer);
+		let (devices_len, mixer_len) = (self.devices_len, self.mixer_len);
 		let helper = self.helper;
 		let subscribed = self.subscribed;
 		*self = Link::new();
 		self.helper = helper;
 		self.subscribed = subscribed;
+		(self.devices, self.mixer) = (devices, mixer);
+		(self.devices_len, self.mixer_len) = (devices_len, mixer_len);
 	}
 }
 
@@ -645,12 +658,23 @@ unsafe fn on_notice(bytes: &[u8]) {
 						LINK.error_at = GetTickCount() | 1;
 					}
 				}
-				Some(b"audio") => on_audio(&message),
+				Some(b"audio") if from_page => on_audio(&message),
+				Some(b"audio") => on_card(&message, inner),
 				_ => {}
 			}
 		}
 		_ => {}
 	}
+}
+
+/// The helper's audio module spoke: its newest devices and mixer are kept whole for the rows.
+unsafe fn on_card(message: &Body<'_>, bytes: &[u8]) {
+	let (room, len) = match message.op() {
+		b"devices" => (&mut LINK.devices, &mut LINK.devices_len),
+		b"mixer" => (&mut LINK.mixer, &mut LINK.mixer_len),
+		_ => return,
+	};
+	*len = copy_into(room, bytes);
 }
 
 unsafe fn on_audio(message: &Body<'_>) {
@@ -689,198 +713,59 @@ unsafe fn on_audio(message: &Body<'_>) {
 
 // ---- the Sound card window ----
 
-// ---- the guest's own card and mixer, read through WINMM ----
+// ---- the guest's own card and mixer, as the helper's audio module says them ----
 
-const HMIXER: u32 = 0x8000_0000;
-const GETLINEINFO_COMPONENTTYPE: u32 = 3;
-const GETLINEINFO_SOURCE: u32 = 1;
-const GETLINECONTROLS_ONEBYTYPE: u32 = 2;
-const DST_SPEAKERS: u32 = 4;
-const SRC_WAVEOUT: u32 = 0x1008;
-const CT_VOLUME: u32 = 0x5003_0001;
-const CT_MUTE: u32 = 0x2001_0002;
-const CONTROLF_UNIFORM: u32 = 1;
-
-#[repr(C)]
-struct MixerLine {
-	size: u32,
-	dest: u32,
-	source: u32,
-	id: u32,
-	flags: u32,
-	user: u32,
-	component: u32,
-	channels: u32,
-	conns: u32,
-	controls: u32,
-	short: [u8; 16],
-	name: [u8; 64],
-	target: [u32; 2],
-	target_ids: [u16; 2],
-	target_version: u32,
-	target_name: [u8; 32],
+/// The kept `audio devices` or `audio mixer` body, when it is one the tool can read.
+fn kept<'a>(bytes: &'a [u8], len: usize, op: &[u8]) -> Option<Body<'a>> {
+	Body::parse(bytes.get(..len)?).ok().filter(|parsed| parsed.op() == op)
 }
 
-#[repr(C)]
-struct MixerControl {
-	size: u32,
-	id: u32,
-	kind: u32,
-	flags: u32,
-	multi: u32,
-	short: [u8; 16],
-	name: [u8; 64],
-	min: u32,
-	max: u32,
-	rest: [u32; 10],
-}
-
-#[repr(C)]
-struct MixerLineControls {
-	size: u32,
-	line_id: u32,
-	kind: u32,
-	count: u32,
-	each: u32,
-	controls: *mut MixerControl,
-}
-
-#[repr(C)]
-struct MixerControlDetails {
-	size: u32,
-	id: u32,
-	channels: u32,
-	items: u32,
-	each: u32,
-	details: *mut u32,
-}
-
-#[repr(C)]
-struct WaveOutCaps {
-	ids: [u16; 2],
-	version: u32,
-	name: [u8; 32],
-	rest: [u32; 3],
-}
-
-#[link(name = "winmm", kind = "raw-dylib", import_name_type = "undecorated")]
-extern "system" {
-	fn waveOutGetNumDevs() -> u32;
-	fn waveOutGetDevCapsA(id: u32, caps: *mut WaveOutCaps, size: u32) -> u32;
-	fn mixerOpen(mixer: *mut u32, id: u32, callback: u32, instance: u32, flags: u32) -> u32;
-	fn mixerGetLineInfoA(mixer: u32, line: *mut MixerLine, flags: u32) -> u32;
-	fn mixerGetLineControlsA(mixer: u32, controls: *mut MixerLineControls, flags: u32) -> u32;
-	fn mixerGetControlDetailsA(mixer: u32, details: *mut MixerControlDetails, flags: u32) -> u32;
-}
-
-/// The guest's mixer, opened once; 0 when there is none.
-static mut MIXER: u32 = 0;
-static mut MIXER_TRIED: bool = false;
-
-/// The card's name and driver version, from the first wave output (what the helper's `audio devices` says too): "AC'97 Sound Card, driver 0.1".
+/// The card's name and driver version, from the module's `audio devices` ("AC'97 Sound Card, driver 0.1"). The helper hands the newest one to
+/// a tool that subscribes, so a tray that starts late has it at once.
 unsafe fn guest_card() -> Line {
 	let mut line = Line::new();
-	let mut caps: WaveOutCaps = core::mem::zeroed();
-	if waveOutGetNumDevs() == 0 || waveOutGetDevCapsA(0, &mut caps, core::mem::size_of::<WaveOutCaps>() as u32) != 0 {
+	let Some(devices) = kept(&LINK.devices, LINK.devices_len, b"devices") else {
+		line.s(if LINK.helper.is_null() {
+			text::NO_HELPER
+		} else {
+			text::UNKNOWN
+		});
+		return line;
+	};
+	if devices.get_u32(b"out").unwrap_or(0) == 0 {
 		line.s(text::NO_CARD);
 		return line;
 	}
-	line.s(&caps.name);
-	line.s(text::DRIVER)
-		.n((caps.version >> 8) & 0xFF)
-		.s(b".")
-		.n(caps.version & 0xFF);
+	line.s(devices.get(b"outname").unwrap_or(b""))
+		.s(text::DRIVER)
+		.s(devices.get(b"driver").unwrap_or(b"0.0"));
 	line
 }
 
-/// A line of the speakers' mixer destination (`source` None) or its last wave-output source.
-unsafe fn mixer_line(source: Option<u32>) -> Option<MixerLine> {
-	let mut line: MixerLine = core::mem::zeroed();
-	line.size = core::mem::size_of::<MixerLine>() as u32;
-	line.component = DST_SPEAKERS;
-	if mixerGetLineInfoA(MIXER, &mut line, HMIXER | GETLINEINFO_COMPONENTTYPE) != 0 {
-		return None;
-	}
-	let Some(_) = source else { return Some(line) };
-	let mut found = None;
-	for n in 0..line.conns {
-		let mut candidate: MixerLine = core::mem::zeroed();
-		candidate.size = core::mem::size_of::<MixerLine>() as u32;
-		candidate.dest = line.dest;
-		candidate.source = n;
-		if mixerGetLineInfoA(MIXER, &mut candidate, HMIXER | GETLINEINFO_SOURCE) == 0 && candidate.component == SRC_WAVEOUT {
-			found = Some(candidate);
-		}
-	}
-	found
-}
-
-/// A control of one kind on a line: a volume as its percent of the control's range, a mute as 0 or 1.
-unsafe fn mixer_control(line: &MixerLine, kind: u32) -> Option<u32> {
-	let mut control: MixerControl = core::mem::zeroed();
-	control.size = core::mem::size_of::<MixerControl>() as u32;
-	let mut request = MixerLineControls {
-		size: core::mem::size_of::<MixerLineControls>() as u32,
-		line_id: line.id,
-		kind,
-		count: 1,
-		each: core::mem::size_of::<MixerControl>() as u32,
-		controls: &mut control,
-	};
-	if mixerGetLineControlsA(MIXER, &mut request, HMIXER | GETLINECONTROLS_ONEBYTYPE) != 0 {
-		return None;
-	}
-	let mut values = [0u32; 8];
-	let mut details = MixerControlDetails {
-		size: core::mem::size_of::<MixerControlDetails>() as u32,
-		id: control.id,
-		channels: if control.flags & CONTROLF_UNIFORM != 0 {
-			1
-		} else {
-			line.channels.clamp(1, 8)
-		},
-		items: 0,
-		each: 4,
-		details: values.as_mut_ptr(),
-	};
-	if mixerGetControlDetailsA(MIXER, &mut details, HMIXER) != 0 {
-		return None;
-	}
-	let value = values[0];
-	if kind == CT_MUTE {
-		return Some(u32::from(value != 0));
-	}
-	let range = control.max.saturating_sub(control.min).max(1);
-	Some(
-		value
-			.clamp(control.min, control.min.saturating_add(range))
-			.saturating_sub(control.min)
-			* 100 / range,
-	)
-}
-
-/// "Master 100%, wave 74%", each with " (muted)" when it is, or the sentence that the driver has no volume control.
+/// "Master 100%, wave 74%", each with " (muted)" when it is, or the sentence that the driver has no volume control (the module's `audio mixer`).
 unsafe fn guest_volume() -> Line {
 	let mut line = Line::new();
-	if !MIXER_TRIED {
-		MIXER_TRIED = true;
-		let mut handle = 0u32;
-		if mixerOpen(&mut handle, 0, 0, 0, 0) == 0 {
-			MIXER = handle;
-		}
-	}
-	let master = if MIXER != 0 { mixer_line(None) } else { None };
-	let Some(master) = master else {
-		line.s(text::NO_MIXER);
+	let Some(mixer) = kept(&LINK.mixer, LINK.mixer_len, b"mixer") else {
+		line.s(if LINK.helper.is_null() {
+			text::NO_HELPER
+		} else {
+			text::UNKNOWN
+		});
 		return line;
 	};
-	let wave = mixer_line(Some(0));
-	for (label, from) in [(text::MASTER, Some(master)), (text::WAVE, wave)] {
+	if mixer.get_u32(b"master").is_none() {
+		line.s(text::NO_MIXER);
+		return line;
+	}
+	for (label, volume, mute) in [
+		(text::MASTER, &b"master"[..], &b"mastermute"[..]),
+		(text::WAVE, &b"wave"[..], &b"wavemute"[..]),
+	] {
 		line.s(label);
-		match from {
-			Some(from) => {
-				line.n(mixer_control(&from, CT_VOLUME).unwrap_or(0)).s(text::PERCENT);
-				if mixer_control(&from, CT_MUTE) == Some(1) {
+		match mixer.get_u32(volume) {
+			Some(percent) => {
+				line.n(percent).s(text::PERCENT);
+				if mixer.get(mute) == Some(b"1") {
 					line.s(text::MUTED);
 				}
 			}
@@ -892,7 +777,7 @@ unsafe fn guest_volume() -> Line {
 	line
 }
 
-/// What each of the seven rows says now. The card and the mixer are the guest's own and need no helper; the rest is the page's, told through it.
+/// What each of the seven rows says now. The card and the mixer are the guest's, told by the helper's audio module; the rest is the page's, told through it.
 unsafe fn row_text(row: usize) -> Line {
 	let link = &LINK;
 	let mut line = Line::new();
