@@ -6,6 +6,7 @@
 import { Link, type LinkEvents, type LinkOptions, type LinkStats } from "./link.ts";
 import type { Channel } from "./frame.ts";
 
+export * from "./audio.ts";
 export * from "./caps.ts";
 export * from "./crc.ts";
 export * from "./flow.ts";
