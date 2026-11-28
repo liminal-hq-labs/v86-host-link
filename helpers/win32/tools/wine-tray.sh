@@ -38,7 +38,9 @@ for t in wine Xvfb import; do
 	command -v "$t" > /dev/null || { echo "wine-tray: $t not found; skipping"; exit 0; }
 done
 fail() { echo "wine-tray: FAIL: $*" >&2; exit 1; }
-[ -f "$HERE/dist/HLTRAY.EXE" ] && [ -f "$HERE/dist/test/HLTRAYT.EXE" ] || fail "build helpers/win32/dist first (helpers/win32/build.sh)"
+if [ ! -f "$HERE/dist/HLTRAY.EXE" ] || [ ! -f "$HERE/dist/test/HLTRAYT.EXE" ]; then
+	fail "build helpers/win32/dist first (helpers/win32/build.sh)"
+fi
 (
 	cd "$HERE"
 	bash tools/check-imports.sh dist/HLTRAY.EXE tray/imports.allow

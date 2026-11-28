@@ -19,6 +19,8 @@ helpers="$root/helpers/win32/dist"
 limit=1474560
 
 [ -f "$helpers/HOSTLINK.EXE" ] || { echo "build-disc: $helpers/HOSTLINK.EXE is missing; run helpers/win32/build.sh first" >&2; exit 1; }
+liminst=""
+runtime=""
 eval "$(bash "$here/tools/fetch-liminst.sh" | sed -n 's/^liminst: *\([^ ]*\) .*/liminst=\1/p; s/^SETUP.EXE: *\([^ ]*\) .*/runtime=\1/p')"
 
 rm -rf "$dist"
@@ -32,6 +34,10 @@ for f in HOSTLINK.EXE HLAUDIO.DLL HLSYS.DLL HLPOWER.DLL HLLOG.DLL HLTRAY.EXE; do
 	[ -f "$helpers/$f" ] && cp "$helpers/$f" "$payload/$f"
 done
 
+if [ -z "$liminst" ] || [ -z "$runtime" ]; then
+	echo "build-disc: fetch-liminst.sh named no liminst or SETUP.EXE" >&2
+	exit 1
+fi
 "$liminst" check -C "$project"
 "$liminst" build -C "$project" -t windows-x86 --win32-runtime "$runtime" -o "$dist/liminst"
 cp "$dist/liminst/win32/SETUP.EXE" "$dist/liminst/win32/SETUP.LPK" "$stage/WIN32/"
