@@ -13,8 +13,10 @@ use crate::sys::*;
 use crate::{helper, BUILD};
 
 /// The module files the helper looks for beside itself, by full path, at start only. A fixed list costs less than `FindFirstFileA` and
-/// keeps a stray `HL*.DLL` from loading. `HLTEST.DLL` is the test module; it is never put on a product disc.
-const NAMES: [&[u8]; 3] = [b"HLAUDIO.DLL", b"HLSYS.DLL", b"HLTEST.DLL"];
+/// keeps a stray `HL*.DLL` from loading. A module serves one channel (GUEST-4), so the system, power and log channels each have a file
+/// (`HLSYS.DLL`, `HLPOWER.DLL`, `HLLOG.DLL`, from one source). `HLTEST.DLL` is the test module, last on the list so that a product's
+/// `HLSYS.DLL` wins the `sys` channel when both are there; it is never put on a product disc.
+const NAMES: [&[u8]; 5] = [b"HLAUDIO.DLL", b"HLSYS.DLL", b"HLPOWER.DLL", b"HLLOG.DLL", b"HLTEST.DLL"];
 
 struct Slot {
 	/// The module's slot in `Channel::index` order, the key a task carries.
