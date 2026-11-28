@@ -23,8 +23,10 @@
 #[cfg(test)]
 extern crate std;
 
+pub mod caps;
 pub mod text;
 
+use caps::{CapsBuf, PageCaps};
 use host_link_wire::{
 	encode_message, encode_packet, Body, BodyWriter, Channel, ErrorCode, Event, Mux, Output,
 	Parser, MAX_PAYLOAD, PROTO,
@@ -55,6 +57,11 @@ const URGENT: usize = 1_024;
 const JOBS: usize = 8;
 /// A packet with its header: the most `encode_packet` writes.
 const PACKET_ROOM: usize = MAX_PAYLOAD + 80;
+
+/// The helper's `caps` until its shell says more: the clipboard.
+const fn own_caps() -> CapsBuf {
+	CapsBuf::from_static(b"clip")
+}
 
 /// A clipboard format the link carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -176,6 +183,11 @@ struct State {
 	/// The page has said hello: it is listening.
 	session: bool,
 	clip_paused: bool,
+	/// What the page's last `hello` listed. A channel is used only when it is here.
+	page: PageCaps,
+	/// The helper's own `caps` and `mods`, as its `hello` lists them.
+	caps: CapsBuf,
+	mods: CapsBuf,
 	last_seq: u32,
 	/// The clipboard's sequence after the helper's own `set`: a change to it is the helper's own and goes nowhere.
 	own_seq: Option<u32>,
@@ -223,6 +235,9 @@ impl<'a> Helper<'a> {
 				packet_done: false,
 				session: false,
 				clip_paused: false,
+				page: PageCaps::NONE,
+				caps: own_caps(),
+				mods: CapsBuf::new(),
 				last_seq: 0,
 				own_seq: None,
 				debounce: None,
@@ -249,6 +264,24 @@ impl<'a> Helper<'a> {
 	pub fn start<C: Clipboard>(&mut self, clip: &mut C) {
 		self.st.last_seq = clip.sequence();
 		self.st.queue_hello();
+	}
+
+	/// Sets the tokens the helper's `hello` lists (the default is `clip`) and, when a session is open, says so at once with a new `hello`.
+	pub fn set_caps(&mut self, caps: CapsBuf) {
+		self.st.caps = caps;
+		if self.st.session {
+			self.st.queue_hello();
+		}
+	}
+
+	/// Sets the loaded channel modules (`HLAUDIO/0.1.0,...`) `hello` lists in `mods`; diagnostics only.
+	pub fn set_mods(&mut self, mods: CapsBuf) {
+		self.st.mods = mods;
+	}
+
+	/// What the page's last `hello` listed.
+	pub fn page_caps(&self) -> PageCaps {
+		self.st.page
 	}
 
 	pub fn counters(&self) -> Counters {
@@ -419,14 +452,18 @@ impl State {
 	}
 
 	fn queue_hello(&mut self) {
-		let mut scratch = [0u8; 256];
+		let mut scratch = [0u8; 640];
 		let max = self.max;
+		let (caps, mods) = (self.caps, self.mods);
 		let built = (|| {
 			let mut w = BodyWriter::new(&mut scratch, b"hello").ok()?;
 			w.put_u32(b"proto", PROTO).ok()?;
 			w.put(b"role", b"guest").ok()?;
 			w.put(b"app", APP.as_bytes()).ok()?;
-			w.put(b"caps", b"clip").ok()?;
+			w.put(b"caps", caps.as_bytes()).ok()?;
+			if !mods.is_empty() {
+				w.put(b"mods", mods.as_bytes()).ok()?;
+			}
 			w.put_u32(b"window", WINDOW).ok()?;
 			w.put_u32(b"max", max).ok()?;
 			w.finish(&[]).ok()
@@ -437,6 +474,11 @@ impl State {
 				self.counters.hellos += 1;
 			}
 		}
+	}
+
+	/// The clipboard may be used: the page has said hello and listed `clip`.
+	fn clip_on(&self) -> bool {
+		self.session && self.page.has_channel(Channel::Clip, 1)
 	}
 
 	fn queue_credit(&mut self, n: u32) {
@@ -522,7 +564,7 @@ impl State {
 			return;
 		}
 		self.last_seq = seq;
-		if self.own_seq == Some(seq) || !self.session || self.clip_paused {
+		if self.own_seq == Some(seq) || !self.clip_on() || self.clip_paused {
 			return;
 		}
 		let text = clip.size(Format::Text);
@@ -692,6 +734,9 @@ impl State {
 					return;
 				}
 				self.session = true;
+				self.page = body
+					.get(b"caps")
+					.map_or_else(PageCaps::legacy, PageCaps::parse);
 				self.queue_hello();
 			}
 			b"pause" | b"resume" => {
@@ -712,6 +757,11 @@ impl State {
 
 	fn clipboard<C: Clipboard>(&mut self, id: u32, body: &Body<'_>, clip: &mut C, now: u32) {
 		if !self.session {
+			return;
+		}
+		if !self.page.has_channel(Channel::Clip, 1) {
+			// Understood and declined: the page did not list `clip`.
+			self.queue_error(ErrorCode::Refused, id);
 			return;
 		}
 		match body.op() {
