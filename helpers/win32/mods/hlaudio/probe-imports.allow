@@ -1,0 +1,24 @@
+# The functions the probe build of HLAUDIO.DLL (HLAUDIOP.DLL, test only) may import: the product's list and the wave output calls it tries a
+# tone with. Windows 95's WINMM has them all; ReactOS 0.4.16 exports the same.
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+kernel32.dll!ExitProcess
+winmm.dll!mixerClose
+winmm.dll!mixerGetControlDetailsA
+winmm.dll!mixerGetDevCapsA
+winmm.dll!mixerGetLineControlsA
+winmm.dll!mixerGetLineInfoA
+winmm.dll!mixerGetNumDevs
+winmm.dll!mixerOpen
+winmm.dll!mixerSetControlDetails
+winmm.dll!PlaySoundA
+winmm.dll!waveInGetDevCapsA
+winmm.dll!waveInGetNumDevs
+winmm.dll!waveOutClose
+winmm.dll!waveOutGetDevCapsA
+winmm.dll!waveOutGetNumDevs
+winmm.dll!waveOutOpen
+winmm.dll!waveOutPrepareHeader
+winmm.dll!waveOutReset
+winmm.dll!waveOutUnprepareHeader
+winmm.dll!waveOutWrite

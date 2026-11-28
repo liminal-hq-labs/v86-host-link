@@ -32,6 +32,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "hostlink-mod-audio"
+version = "0.0.0"
+dependencies = [
+ "hostlink-modabi",
+ "quill-w32rt",
+]
+
+[[package]]
 name = "hostlink-mod-test"
 version = "0.0.0"
 dependencies = [

@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Builds HOSTLINK.EXE and HLCLIP.EXE into helpers/win32/dist/ with no C compiler and no C library: Rust, rust-lld's lld-link and a Pentium target.
-# The test pieces (HLTEST.DLL and its variants, HLBRK.EXE, a helper for Wine) go to dist/test/, which no disc ever takes.
+# Builds HOSTLINK.EXE, HLAUDIO.DLL and HLCLIP.EXE into helpers/win32/dist/ with no C compiler and no C library: Rust, rust-lld's lld-link and a
+# Pentium target. The test pieces (HLTEST.DLL and its variants, HLAUDIOC.DLL, the audio probe, HLBRK.EXE, a helper for Wine) go to dist/test/,
+# which no disc ever takes.
 #
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 #
 # usage: helpers/win32/build.sh [--no-test]       (set CARGO_TARGET_DIR to keep the build output outside the tree)
-#   --no-test  builds only dist/HOSTLINK.EXE and dist/HLCLIP.EXE
+#   --no-test  builds only dist/HOSTLINK.EXE, dist/HLAUDIO.DLL and dist/HLCLIP.EXE
 #
 # One build id (HOSTLINK_BUILD_ID: the first eight hex digits of HEAD, the top bit set when the tree has uncommitted changes) goes to the helper
 # and every module, so they come from one build: a clean build takes only its own modules (the release policy), a dirty one takes another with
@@ -39,6 +40,12 @@ size=$(wc -c < dist/HOSTLINK.EXE)
 echo "build: dist/HOSTLINK.EXE ($size bytes, budget $BUDGET_HOSTLINK)"
 echo "build: dist/HLCLIP.EXE ($(wc -c < dist/HLCLIP.EXE) bytes)"
 [ "$size" -le "$BUDGET_HOSTLINK" ] || over HOSTLINK.EXE "$size" "$BUDGET_HOSTLINK"
+# HLAUDIO.DLL, the audio channel's module (WP-KIT-4): the product's own build id, so a helper of any tree takes it from a disc.
+cargo build --release --locked -p hostlink-mod-audio
+cp "$target/win9x/release/hlaudio.dll" dist/HLAUDIO.DLL
+size=$(wc -c < dist/HLAUDIO.DLL)
+echo "build: dist/HLAUDIO.DLL ($size bytes, budget $BUDGET_MODULE)"
+[ "$size" -le "$BUDGET_MODULE" ] || over HLAUDIO.DLL "$size" "$BUDGET_MODULE"
 [ "${1:-}" != "--no-test" ] || exit 0
 
 # The test pieces. `clean` and `other` are the ids a release-policy helper accepts and refuses.
@@ -68,6 +75,12 @@ hltest HLTESTC HOSTLINK_BUILD_ID="$clean" HLTEST_MAP=HLTESTC.MAP --
 hltest HLTESTR HOSTLINK_BUILD_ID="$clean" HLTEST_BASE=0x00400000 HLTEST_MAP=HLTESTR.MAP --
 hltest HLTESTB HOSTLINK_BUILD_ID="$other" HLTEST_MAP=HLTESTB.MAP --
 hltest HLTESTM HOSTLINK_BUILD_ID="$clean" HLTEST_MAP=HLTESTM.MAP -- --features wrong-major
+# The audio module with the clean id, for the Wine helper's release policy, and the probe build (the same module with `audio probe`, which asks
+# the guest's mixer and wave drivers what they say; docs/audio-probe.md). The probe has no budget: it never goes on a disc but the probe's own.
+HOSTLINK_BUILD_ID="$clean" HLAUDIO_MAP=HLAUDIOC.MAP cargo build --release --locked -p hostlink-mod-audio
+cp "$target/win9x/release/hlaudio.dll" dist/test/HLAUDIOC.DLL
+HOSTLINK_BUILD_ID="$HOSTLINK_BUILD_ID" HLAUDIO_MAP=HLAUDIOP.MAP cargo build --release --locked -p hostlink-mod-audio --features probe
+cp "$target/win9x/release/hlaudio.dll" dist/test/HLAUDIOP.DLL
 # A test client and a helper that Wine can read COM1 for: both with the clean id, so the release policy applies.
 HOSTLINK_BUILD_ID="$clean" cargo build --release --locked -p hostlink-brk
 cp "$target/win9x/release/hlbrk.exe" dist/test/HLBRK.EXE

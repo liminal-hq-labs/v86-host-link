@@ -55,6 +55,8 @@ class Wine:
 		os.makedirs(self.prefix, exist_ok=True)
 		subprocess.run(["wineserver", "-p"], env=self.env, timeout=60, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 		subprocess.run(["wineboot", "-i"], env=self.env, timeout=300, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+		# No audio driver in the prefix: the audio checks run against a winmm with no hardware, and nothing is ever played on the owner's speakers.
+		subprocess.run(["wine", "reg", "add", "HKCU\\Software\\Wine\\Drivers", "/v", "Audio", "/t", "REG_SZ", "/d", "", "/f"], env=self.env, timeout=120, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 	def down(self):
 		subprocess.run(["wineserver", "-k"], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
@@ -340,6 +342,72 @@ def scenario_refusals(wine, evidence):
 		helper.stop()
 
 
+def scenario_audio(wine, evidence):
+	"""HLAUDIO.DLL beside the helper under Wine, which has no sound hardware of its own: the module loads, lists `audio` with its two features,
+	says what the guest has (devices and mixer) once a page lists `audio`, answers `play` with `played`, answers `set` with a mixer or a refusal
+	(by whether the guest has a mixer), and is quiet to a page that did not list `audio`."""
+	folder = wine.folder("audio", {"HOSTLINK.EXE": "test/HOSTLINKW.EXE", "HLAUDIO.DLL": "test/HLAUDIOC.DLL"})
+	helper = Helper(wine, folder)
+	try:
+		hello = helper.wait(is_hello)
+		if hello is None:
+			record("audio: hello arrives", False)
+			return
+		caps, mods = hello.get("caps"), hello.get("mods")
+		evidence.append("audio helper hello: caps=%s mods=%s" % (caps, mods))
+		record("hello lists audio with audio-set and audio-play", caps == "clip,audio,audio-set,audio-play", "caps=%s" % caps)
+		record("hello names HLAUDIO/0.1.0", mods == "HLAUDIO/0.1.0", "mods=%s" % mods)
+		# A page that did not list `audio` hears nothing of it, and its requests are refused.
+		helper.hello("clip,file,time,display")
+		helper.wait(is_hello)
+		quiet = helper.wait(lambda m: m.channel == "audio", 3.0)
+		record("a page that did not list audio is sent nothing on it", quiet is None, repr(quiet))
+		helper.send("audio", "play", [("sound", "test")])
+		error = helper.wait(lambda m: m.channel == "ctl" and m.op == "error")
+		record("a request on audio from a page that did not list it is refused", error is not None and error.get("code") == "refused", repr(error))
+		# A page that lists it: the module's facts arrive within a tick or two.
+		helper.hello("clip,audio")
+		helper.wait(is_hello)
+		devices = helper.wait(lambda m: m.channel == "audio" and m.op == "devices", 10.0)
+		mixer = helper.wait(lambda m: m.channel == "audio" and m.op == "mixer", 10.0)
+		record("audio devices arrive with the three counts", devices is not None and all((devices.get(k) or "").isdigit() for k in ("out", "in", "mixers")), repr(devices))
+		record("audio mixer arrives with lines and source=user", mixer is not None and (mixer.get("lines") or "").isdigit() and mixer.get("source") == "user", repr(mixer))
+		evidence.append("audio devices: %s\naudio mixer: %s" % (devices and " ".join("%s=%s" % kv for kv in devices.fields[1:]), mixer and " ".join("%s=%s" % kv for kv in mixer.fields[1:])))
+		lines = int(mixer.get("lines")) if mixer is not None and (mixer.get("lines") or "").isdigit() else 0
+		# `play`: Wine's winmm may or may not take it; either way the page hears `played`.
+		for sound in ("test", "asterisk"):
+			helper.send("audio", "play", [("sound", sound)])
+			played = helper.wait(lambda m: m.channel == "audio" and m.op == "played")
+			record("audio play sound=%s is answered with played ok=0 or 1" % sound, played is not None and played.get("sound") == sound and played.get("ok") in ("0", "1"), repr(played))
+			if played is not None:
+				evidence.append("played %s ok=%s" % (sound, played.get("ok")))
+		helper.send("audio", "play", [("sound", "bogus")])
+		error = helper.wait(lambda m: m.channel == "ctl" and m.op == "error")
+		record("audio play of a sound that is not on the list is malformed", error is not None and error.get("code") == "malformed", repr(error))
+		# `set`: a mixer at the guest says so with `source=self`; none, a graceful refusal.
+		helper.send("audio", "set", [("master", "50")])
+		if lines > 0:
+			self_mixer = helper.wait(lambda m: m.channel == "audio" and m.op == "mixer")
+			record("audio set answers with mixer source=self", self_mixer is not None and self_mixer.get("source") == "self", repr(self_mixer))
+		else:
+			error = helper.wait(lambda m: m.channel == "ctl" and m.op == "error")
+			record("audio set with no mixer is refused, not ignored and not a crash", error is not None and error.get("code") == "refused", repr(error))
+		helper.send("audio", "set", [("master", "x")])
+		error = helper.wait(lambda m: m.channel == "ctl" and m.op == "error")
+		record("audio set with nothing it can read is malformed", error is not None and error.get("code") == "malformed", repr(error))
+		helper.send("audio", "host", [("output", "on"), ("mic", "unavailable"), ("volume", "70")])
+		stray = helper.wait(lambda m: m.channel == "ctl" and m.op == "error", 2.0)
+		record("audio host is taken without an error", stray is None, repr(stray))
+		helper.send("audio", "wat")
+		error = helper.wait(lambda m: m.channel == "ctl" and m.op == "error")
+		record("an audio op the module does not know is answered unknown", error is not None and error.get("code") == "unknown", repr(error))
+		# The helper is still answering: a new hello, and a fresh mixer after nothing at all.
+		helper.hello("clip,audio")
+		record("the helper still answers after all of it", helper.wait(is_hello) is not None)
+	finally:
+		helper.stop()
+
+
 def scenario_cycles(wine, evidence):
 	folder = wine.folder("cycles", {"HLBRK.EXE": "test/HLBRK.EXE", "HLTEST.DLL": "test/HLTESTC.DLL", "HLTESTR.DLL": "test/HLTESTR.DLL"})
 	proc, log = brk(wine, folder, "cycles", ["cycles=200:HLTEST.DLL", "cycles=200:HLTESTR.DLL"])
@@ -367,6 +435,7 @@ def main():
 			("cycles", scenario_cycles),
 			("refusals", scenario_refusals),
 			("loads", scenario_loads_and_routes),
+			("audio", scenario_audio),
 			("subscribers", scenario_subscribers),
 		):
 			if args.only and args.only != name:
