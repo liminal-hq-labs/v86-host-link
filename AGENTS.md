@@ -74,7 +74,7 @@ v86 Host Link is a [Liminal HQ Labs](https://github.com/liminal-hq-labs) experim
 
 - **Toolchain.** Rust 1.98.0 (`rust-toolchain.toml`, with `rust-src` for the Win32 helpers' `core` built for a Pentium), `cargo nextest`, Bun for `page/`, Python 3 (standard library only) for the vectors and sessions, Wine and Xvfb for the helper checks, headless Chromium and Playwright's Firefox for the page.
 - **The single local gate** is `make validate` (formatting, clippy, tests, the vectors, the page library's tests and built-module drift, the Win32 helpers' build, sizes and import checks, headers). `make lint-docker` runs markdownlint, shellcheck and actionlint in Docker.
-- **Build output** goes to one shared Cargo target per toolchain under `~/.cache/v86-host-link-target/` (`CARGO_TARGET_DIR`), never a `target/` in a worktree (CI-3).
+- **Build output** goes to one shared Cargo target per toolchain under `~/.cache/v86-host-link-target/` (`CARGO_TARGET_DIR=…/host`, and `WIN32_TARGET_DIR=…/win32` for the helpers, which `make` passes on), never a `target/` in a worktree (CI-3). The root workspace is `crates/*`; `helpers/win32` is its own workspace (`.cargo/config.toml`, `win9x.json`, output in the ignored `helpers/win32/dist/`).
 - **Processes.** Browsers headless; Wine, Xvfb and QEMU on a private display, with `DISPLAY` set explicitly and `WAYLAND_DISPLAY` unset in every command; servers on `127.0.0.1` with a PID file; every process stopped by its own PID, never `pkill` by name.
 
 ## Licence headers

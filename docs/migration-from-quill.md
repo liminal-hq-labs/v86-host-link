@@ -5,7 +5,7 @@ The host link was built inside Quill for its ReactOS web demo. It moves here in 
 | Step | What | State |
 |---|---|---|
 | 1. Seed | Copy the protocol, the vectors, the page library, the crates and the Windows helper, with provenance | Done 2026-11-28 from Quill's open branches (`f2441e1`, `51c7843`): see [PROVENANCE.md](../PROVENANCE.md) |
-| 2. Prove the same bytes | `HOSTLINK.EXE` built here has Quill's normalised digest; the page module passes the same vectors | WP-SEED-2 |
+| 2. Prove the same bytes | `HOSTLINK.EXE` built here has Quill's normalised digest; the page module passes the same vectors | Done (WP-SEED-2): the overlay build gives Quill's digest exactly, the build here differs only in symbol order (CI-4); the page module passes the 47 shared vectors and its 78 tests. Quill's `check-host-link.ts` with the built module swapped in was not run |
 | 3. Vendor back | Quill replaces the moved paths with `site/try-reactos/vendor/v86-host-link/` and the helper binaries under `qagrr/`, with provenance, hash checks and `tools/fetch-v86-host-link.sh <commit>` | WP-VEND-1 |
 | 4. Afterwards | Fixes go here first and reach Quill by a refresh; Quill never edits the vendored files | — |
 

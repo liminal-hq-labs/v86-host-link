@@ -53,7 +53,7 @@ Each decision is numbered and stays here even when superseded, with a note on wh
 |---|---|---|---|
 | WIN-1 | `HOSTLINK.EXE` | Owns COM1 from logon, watches the clipboard through the viewer chain, the one sender for every other program; Rust `no_std`, no C runtime, Pentium code, ANSI imports on an allowlist (Quill SITE-32) | Runs on Windows 95 and ReactOS 0.4.16, which has no clipboard format listener |
 | WIN-2 | Size budget | 24 KiB while it is the clipboard helper; 26 KiB once the module loader and broker are in (**Assumed**) | The loader and broker cost about 1.6 to 2.5 KiB [E]; the alternative is moving `time` and `display` into `HLSYS.DLL` |
-| WIN-3 | Runtime | `helpers/win32/w32rt/` is a pinned copy of Quill's `quill-w32rt` with provenance (**Assumed**) | Reuses Quill's no-CRT runtime and loader without a dependency on Quill; a shared Labs crate is the later swap |
+| WIN-3 | Runtime | `helpers/win32/w32rt/` is a pinned copy of Quill's `quill-w32rt` with provenance, outside the Win32 workspace until WP-KIT-3 gives it `hostlink-modabi` (**Assumed**) | Reuses Quill's no-CRT runtime and loader without a dependency on Quill; a shared Labs crate is the later swap |
 | WIN-4 | Modules and broker | `HL*.DLL` beside the helper, found by full path at start, bases `0x62000000` (`HLAUDIO`) and `0x62100000` (`HLSYS`); window tools subscribe by `WM_COPYDATA` (`dwData` `0x484C4B01` and `0x484C4B02`), at most four (Quill ARCH-50; **Planned**, WP-KIT-3) | A missing module is a channel not offered; a tool's crash does not take the link down |
 | WIN-5 | Tray tool | `HLTRAY.EXE`, a separate broker client with the Sound card window; a Control Panel page later (**Assumed**, WP-KIT-6) | A tray icon is what guest tools taught people to look for |
 
@@ -79,6 +79,8 @@ Each decision is numbered and stays here even when superseded, with a note on wh
 |---|---|---|---|
 | CI-1 | Workflows | `.github/workflows/` with one job per check, written and kept ready but never run until the repository is on GitHub | The owner pushes; the checks are ready when he does |
 | CI-2 | Local gate | `make validate` is the one local gate | Every agent runs the same checks |
+| CI-4 | Proof of the same bytes | `HOSTLINK.EXE`'s normalised digest equals Quill's when this repository's sources are built in Quill's tree; built here it differs only in the order of functions and constants (`PROVENANCE.md`) | Cargo hashes crate paths and names into symbols, so no build in another folder can match byte for byte |
+| CI-5 | Win32 lints | `clippy` on the helpers with `clippy::manual_c_str_literals` allowed for the copied helper | The four hits are in code proved byte for byte against Quill; fixed when the helper next changes |
 | CI-3 | Build output | One shared Cargo target per toolchain under `~/.cache/v86-host-link-target/`, never a `target/` in a worktree | The machine's disk is near full and several agents build at once |
 
 ## Owner decisions
