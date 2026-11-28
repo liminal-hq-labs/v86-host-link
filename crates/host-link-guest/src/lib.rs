@@ -423,6 +423,19 @@ impl<'a> Helper<'a> {
 		self.st.queue_error(code, id);
 	}
 
+	/// The helper is ending (`/quit`, a logoff): queues `bye` for the page, which then shows the link as closed instead of waiting for a
+	/// `hello` that will not come. The shell pumps once more before it closes the port. The session ends with it: nothing more is sent.
+	pub fn bye(&mut self) {
+		if !self.st.session {
+			return;
+		}
+		let mut scratch = [0u8; 16];
+		if let Some(body) = compose(&mut scratch, b"bye", &[], &[]) {
+			self.st.queue_small(Channel::Ctl, body);
+		}
+		self.st.session = false;
+	}
+
 	/// A line for the page's log (`level` 0 error, 1 warning, 2 information). Sent at once when a page that listed `log` is here; before
 	/// any page a few lines are kept for it; otherwise dropped.
 	pub fn log(&mut self, level: u32, text: &[u8]) {
