@@ -173,6 +173,8 @@ try {
 	record("helper-lists-audio", peer.caps.includes("audio") && peer.mods.some((m: string) => m.startsWith("HLAUDIO/")), { caps: peer.caps, mods: peer.mods });
 	await rig.until("devices and mixer", () => (window as any).demo.kit.pc.devices, 20000);
 	await sleep(1500);
+	// What the module said before the tray existed: the helper keeps it and gives it to the tray when it subscribes.
+	const spoken = await page.evaluate(() => ({ devices: (window as any).demo.kit.pc.devices, mixer: (window as any).demo.kit.pc.mixer }));
 	const before = { stats: await statsSent(), watch: await watch() };
 	record("page-sends-no-stats-before-a-window-is-open", before.stats === 0 && before.watch.open === false, before);
 	const { w, h } = await screen();
@@ -197,6 +199,7 @@ try {
 	const idle = { card: await row(win, "card"), playing: await row(win, "playing"), microphone: await row(win, "microphone"), output: await row(win, "output"), underruns: await row(win, "underruns"), volume: await row(win, "volume") };
 	if (recording) Object.assign(recorded, { card: idle.card.hash, quiet: idle.playing.hash, "mic-unavailable": idle.microphone.hash, "output-on": idle.output.hash, "underruns-0": idle.underruns.hash, volume: idle.volume.hash });
 	else {
+		record("the-tray-started-after-the-helper-fills-its-window-from-the-broker", isText(idle.card.hash, "card") && isText(idle.volume.hash, "volume") && /AC'97/.test(spoken.devices?.outname ?? "") && spoken.mixer?.master === 100, { card: idle.card.hash, volume: idle.volume.hash, spoken, note: "the tray no longer reads the sound card itself: its rows are the helper's audio devices and mixer, given when it subscribed" });
 		record("window-shows-the-card-name-and-driver", isText(idle.card.hash, "card"), { hash: idle.card.hash });
 		record("window-shows-the-page-has-no-microphone", isText(idle.microphone.hash, "mic-unavailable"), { hash: idle.microphone.hash });
 		record("window-shows-the-page-output-on", isText(idle.output.hash, "output-on"), { hash: idle.output.hash });
