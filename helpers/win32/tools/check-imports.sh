@@ -14,11 +14,11 @@ exe="${1:-dist/HOSTLINK.EXE}"
 allowfile="${2:-tools/hostlink-imports.allow}"
 command -v llvm-objdump > /dev/null || { echo "check-imports: llvm-objdump not found; skipping"; exit 0; }
 got="$(llvm-objdump -p "$exe" | awk '/DLL Name:/ {dll=tolower($3)} /^ +[0-9]+ +[A-Za-z_]/ {print dll "!" $2}' | sort -u)"
-allow="$(grep -v '^#' "$allowfile" | grep -v '^$' | tr 'A-Z' 'a-z' | sort -u)"
+allow="$(grep -v '^#' "$allowfile" | grep -v '^$' | tr '[:upper:]' '[:lower:]' | sort -u)"
 fail=0
 while IFS= read -r imp; do
 	[ -n "$imp" ] || continue
-	lower="$(echo "$imp" | tr 'A-Z' 'a-z')"
+	lower="$(echo "$imp" | tr '[:upper:]' '[:lower:]')"
 	if ! grep -qxF "$lower" <<< "$allow"; then
 		echo "check-imports: not on the Windows 95 allowlist: $imp" >&2
 		fail=1
