@@ -1,0 +1,25 @@
+# HLTRAY.EXE: the tray icon and the Sound card window, a client of HOSTLINK.EXE's broker. HLTRAYT.EXE is the test tool that plays the broker for it.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+[package]
+name = "hostlink-tray"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "The tray icon and the Sound card window of the Host Link Kit: a broker client of the guest helper"
+license = "Apache-2.0 OR MIT"
+
+[[bin]]
+name = "hltray"
+path = "src/main.rs"
+
+# Test only, never on a disc: a fake broker (the helper's window class and its WM_COPYDATA notices, scripted) and a reader of the tray's windows.
+[[bin]]
+name = "hltrayt"
+path = "src/hltrayt.rs"
+
+[dependencies]
+host-link-wire = { path = "../../../crates/host-link-wire" }
+quill-w32rt = { path = "../w32rt" }

@@ -1,0 +1,22 @@
+# The functions HLTRAYT.EXE (the test tool) may import, as dll!Function.
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+kernel32.dll!CloseHandle
+kernel32.dll!CreateFileA
+kernel32.dll!ExitProcess
+kernel32.dll!GetCommandLineA
+kernel32.dll!GetModuleHandleA
+kernel32.dll!GetTickCount
+kernel32.dll!WriteFile
+user32.dll!CreateWindowExA
+user32.dll!DefWindowProcA
+user32.dll!DispatchMessageA
+user32.dll!FindWindowA
+user32.dll!GetDlgCtrlID
+user32.dll!GetDlgItem
+user32.dll!GetWindow
+user32.dll!GetWindowTextA
+user32.dll!MsgWaitForMultipleObjects
+user32.dll!PeekMessageA
+user32.dll!RegisterClassA
+user32.dll!SendMessageTimeoutA

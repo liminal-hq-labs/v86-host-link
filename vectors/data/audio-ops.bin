@@ -54,3 +54,7 @@ underruns=0
 rate=22050
 pitch=1000
 
+LHQ-PKT 1 audio 9 E 21 424f26a9
+op=watch
+state=open
+

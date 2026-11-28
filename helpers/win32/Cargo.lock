@@ -53,6 +53,14 @@ name = "hostlink-modabi"
 version = "0.0.0"
 
 [[package]]
+name = "hostlink-tray"
+version = "0.0.0"
+dependencies = [
+ "host-link-wire",
+ "quill-w32rt",
+]
+
+[[package]]
 name = "quill-w32rt"
 version = "0.0.0"
 dependencies = [

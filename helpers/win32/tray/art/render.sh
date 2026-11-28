@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Renders helpers/win32/tray/art/hltray.svg's four states to 16 by 16 PNGs and packs them as 16-colour icons in helpers/win32/tray/icons/ (the
+# files HLTRAY.EXE embeds). `--check` renders into a temporary folder and fails when the committed icons differ. Needs rsvg-convert and python3.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+#
+# usage: bash helpers/win32/tray/art/render.sh [--check] [--sheet SHEET.png]      (SHEET.png: the four states enlarged 12 times, for review)
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+icons="$here/../icons"
+check=""
+sheet=""
+while [ "$#" -gt 0 ]; do
+	case "$1" in
+	--check) check=1 ;;
+	--sheet) sheet="$2"; shift ;;
+	*) echo "render: unknown argument $1" >&2; exit 2 ;;
+	esac
+	shift
+done
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+pairs=()
+pngs=()
+for name in connected waiting mic error; do
+	rsvg-convert -i "$name" "$here/hltray.svg" -o "$work/$name.png"
+	pairs+=("$name=$work/$name.png")
+	pngs+=("$work/$name.png")
+done
+if [ -n "$check" ]; then
+	python3 -I "$here/pack.py" "$work" "${pairs[@]}"
+	for name in connected waiting mic error; do
+		cmp "$work/$name.ico" "$icons/$name.ico" || { echo "render: icons/$name.ico is out of date; run helpers/win32/tray/art/render.sh" >&2; exit 1; }
+	done
+	echo "render: icons are up to date"
+else
+	mkdir -p "$icons"
+	python3 -I "$here/pack.py" "$icons" "${pairs[@]}"
+	ls -l "$icons"
+fi
+[ -z "$sheet" ] || python3 -I "$here/pack.py" --sheet "$sheet" 12 "${pngs[@]}"

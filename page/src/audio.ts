@@ -40,6 +40,9 @@ export interface Mixer {
 	source: "user" | "self";
 }
 
+/** Whether the guest's sound card window is open, as `audio watch` says. */
+export type Watch = "open" | "closed";
+
 export interface Played {
 	sound: string;
 	ok: boolean;
@@ -126,4 +129,11 @@ export function parsePlayed(message: Message): Played | null {
 	const sound = field(message, "sound");
 	const ok = flag(message, "ok");
 	return sound === undefined || ok === undefined ? null : { sound, ok };
+}
+
+/** Reads `audio watch`: `open` or `closed`, or null for anything else. */
+export function parseWatch(message: Message): Watch | null {
+	if (message.channel !== "audio" || message.op !== "watch") return null;
+	const state = field(message, "state");
+	return state === "open" || state === "closed" ? state : null;
 }

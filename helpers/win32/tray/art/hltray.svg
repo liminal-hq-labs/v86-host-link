@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  HLTRAY.EXE's icon master: the four tray states side by side, each a 16 by 16 cell (a patch-cable plug on a near-black tile), on the Patch
+  cable palette (D6). Connected is teal, waiting is grey, the page's microphone adds a red dot on the connected plug, and a channel error is amber.
+  `render.sh` renders each cell by its id and packs the 16-colour icons; the colours are the script's own palette so the result has no blur.
+
+  (c) Copyright 2026 Liminal HQ, Scott Morris
+  SPDX-License-Identifier: Apache-2.0 OR MIT
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="16" viewBox="0 0 64 16" shape-rendering="crispEdges">
+	<defs>
+		<!-- the tile and the plug, drawn in `currentColor`-free flat colours by each state below -->
+		<g id="plug-shape">
+			<!-- the cable, the body, and two prongs pointing right -->
+			<rect x="1" y="7" width="3" height="2"/>
+			<rect x="4" y="4" width="5" height="8"/>
+			<rect x="9" y="5" width="4" height="2"/>
+			<rect x="9" y="9" width="4" height="2"/>
+		</g>
+	</defs>
+	<g id="connected">
+		<path d="M1 0H15V1H16V15H15V16H1V15H0V1H1Z" fill="#0b1615"/>
+		<use href="#plug-shape" fill="#3fd9b4"/>
+		<rect x="4" y="4" width="5" height="1" fill="#8ff0d8"/>
+	</g>
+	<g id="waiting" transform="translate(16 0)">
+		<path d="M1 0H15V1H16V15H15V16H1V15H0V1H1Z" fill="#0b1615"/>
+		<use href="#plug-shape" fill="#8a9a98"/>
+		<rect x="4" y="4" width="5" height="1" fill="#c9d3d1"/>
+	</g>
+	<g id="mic" transform="translate(32 0)">
+		<path d="M1 0H15V1H16V15H15V16H1V15H0V1H1Z" fill="#0b1615"/>
+		<use href="#plug-shape" fill="#3fd9b4"/>
+		<rect x="4" y="4" width="5" height="1" fill="#8ff0d8"/>
+		<!-- the page's microphone is on: a red dot with a dark rim, low on the right -->
+		<rect x="10" y="10" width="5" height="5" fill="#0b1615"/>
+		<rect x="11" y="10" width="3" height="5" fill="#e9503a"/>
+		<rect x="10" y="11" width="5" height="3" fill="#e9503a"/>
+	</g>
+	<g id="error" transform="translate(48 0)">
+		<path d="M1 0H15V1H16V15H15V16H1V15H0V1H1Z" fill="#0b1615"/>
+		<use href="#plug-shape" fill="#f2b93b"/>
+		<rect x="4" y="4" width="5" height="1" fill="#ffe08a"/>
+	</g>
+</svg>

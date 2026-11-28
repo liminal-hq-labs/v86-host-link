@@ -113,7 +113,8 @@ A receiver keeps the bytes of the open message for each channel. When the messag
 | `audio` | `play` | p>g | `sound`: `test` (a 1 kHz tone of 1 s at 22,050 Hz, 16-bit stereo, which the helper makes in memory: an AC'97 driver opens only stereo) or a system sound (`asterisk`, `exclamation`, `hand`). Needs the feature `audio-play` |
 | `audio` | `played` | g>p | `sound`, `ok` (`0` or `1`) |
 | `audio` | `host` | p>g | `output` (`on`, `off`, `suspended` or `muted`), `mic` (`off`, `on`, `denied` or `unavailable`), `volume`: percent |
-| `audio` | `stats` | p>g | `frames` u32 (frames the page has played since the card started), `underruns` u32, `rate` u32 (Hz), [`pitch` u32: the tone's measured frequency in Hz]. Sent only while the guest's sound card window is open, at most twice a second |
+| `audio` | `stats` | p>g | `frames` u32 (frames the page has played since the card started), `underruns` u32, `rate` u32 (Hz), [`pitch` u32: the tone's measured frequency in Hz]. Sent only while the guest's sound card window is open (`audio watch`), at most twice a second |
+| `audio` | `watch` | g>p | `state` (`open` or `closed`): the guest's sound card window (`HLTRAY.EXE`) is open or not. Sent by a window tool through the broker, never by the helper's module. See below |
 | `audio` | `stream` | g>p | Linux only: `rate` u32, `format` (`S16_LE` and so on), `period` u32, `state` (`RUNNING`, `XRUN`, …), [`program`: the owner's `comm`] |
 | `power` | `ending` | g>p | `kind` (`shutdown`, `logoff` or `end`: Windows 9x cannot tell shutdown from restart). A notice: the page never closes or reloads itself because of it |
 | `power` | `shutdown`, `restart` | p>g | none; answered with `ending` or `ctl op=error code=refused`. `shutdown` needs the feature `power-shutdown` |
@@ -123,6 +124,8 @@ A receiver keeps the bytes of the open message for each channel. When the messag
 | `sys` | `info` | g>p | `os` (`ReactOS 0.4.16`, `Windows 4.0.950`, `Linux 6.6.0`), `app`, `uptime` u32 (seconds), `memtotal`, `memfree` u32 (KiB), [`idle`: percent over the last second, needs the feature `sys-cpu`], `clock` (`YYYY-MM-DDTHH:MM:SS`), `bias` (minutes, signed), [`zone`] |
 | `log` | `line` | g>p | `level` (`error`, `warn` or `info`), `src` (`hostlink`, `audio`, …); data: the line, UTF-8, at most 1,024 bytes |
 | `log` | `level` | p>g | `level`: the least severe level the page wants |
+
+**`audio watch`** is how the page knows the guest's sound card window is open, so `audio stats` is not streamed when nobody looks. A tool sends `open` when its window opens and again every 5 s while it stays open, and `closed` when it closes. It also sends `closed` when it starts and when the link comes up, which only asks for the page's state. The page answers every `watch` with its `audio host`. It starts `audio stats` (at most twice a second) on `open`, and stops on `closed` or 15 s after the last `open`, so a tool that went away with its window open does not leave the page streaming. A page that did not list `audio` is not told (`refused`, as for any message), and a `watch` changes nothing in the guest.
 
 `bias`, and `db10` in a later version, are the only signed numbers: a decimal with a leading `-`, which is a value byte the body allows. Every message above is version 1 of its channel and fits one packet (`log line` at most 1,128 bytes); a state message is sent on change, debounced to at most 10 a second per channel, and a request is answered once.
 

@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { hostFields, parseDevices, parseMixer, parsePlayed, playFields, setFields, statsFields } from "../src/audio.ts";
+import { hostFields, parseDevices, parseMixer, parsePlayed, parseWatch, playFields, setFields, statsFields } from "../src/audio.ts";
 import { FrameParser } from "../src/frame.ts";
 import { Mux, writeBody, type Message } from "../src/message.ts";
 
@@ -46,6 +46,13 @@ describe("audio shapes", () => {
 
 	test("played reads the sound and whether it started", () => {
 		expect(parsePlayed(byOp("played"))).toEqual({ sound: "test", ok: true });
+	});
+
+	test("watch reads open and closed, and nothing else", () => {
+		expect(parseWatch(byOp("watch"))).toBe("open");
+		expect(parseWatch({ ...byOp("watch"), fields: [["op", "watch"], ["state", "closed"]] })).toBe("closed");
+		expect(parseWatch({ ...byOp("watch"), fields: [["op", "watch"], ["state", "ajar"]] })).toBeNull();
+		expect(parseWatch(byOp("devices"))).toBeNull();
 	});
 
 	test("a message of another channel or op is not read", () => {
