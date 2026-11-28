@@ -173,7 +173,7 @@ A page and a helper that predate the kit see exactly what they saw before: the p
 
 The `hello` exchange says who is on the line and starts a session. It is always the first message of a session.
 
-- **The helper** sends `hello` when it opens the port. It answers every `hello` it receives with its own, which also tells the page that it is running after a restore.
+- **The helper** sends `hello` when it opens the port. It answers every `hello` it receives with its own, which also tells the page that it is running after a restore. Until a page has said hello it sends its own again after 1 s and then every second, at most five times: the guest's serial driver can lose the page's first answer (see [Before the helper is up](#before-the-helper-is-up)), and a new transmission raises a new interrupt that reads what is waiting. The page treats each as it treats any `hello` below.
 - **The page** sends `hello` when it attaches to a machine (a cold boot, or a restored state) and, until it hears one back, again every **5 s** at most. It answers a `hello` it did not ask for (the helper started after the page) with its own, once; a `hello` that arrives while its own is unanswered is the answer and is not answered, so two sides cannot ping-pong.
 - A `hello` clears the receiver's reassembly state and, on the page, the credit account (see [Credits](#credits)); bytes the page queued before the save are gone with v86's input array, which a `hello` resets. The page sends its `time set` after every `hello` exchange.
 - The helper must work with the defaults if the page's `hello` never reaches it.

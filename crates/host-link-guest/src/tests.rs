@@ -1801,7 +1801,7 @@ fn the_helpers_own_log_waits_for_a_page_that_listed_log() {
 		.collect();
 	assert_eq!(lines.len(), 1);
 	assert_eq!(lines[0].data, b"started");
-	// A page that did not list `log` is sent nothing, and the kept lines are not held for it.
+	// A page that did not list `log` is sent nothing; the kept lines wait for one that does.
 	let mut rig = Rig::new();
 	let mut helper = rig.kit_helper();
 	let mut port = FakePort::default();
@@ -1812,6 +1812,15 @@ fn the_helpers_own_log_waits_for_a_page_that_listed_log() {
 	helper.log(1, b"later");
 	drain(&mut helper, &mut clip, &mut port);
 	assert!(port.messages().iter().all(|m| m.channel != Channel::Log));
+	helper.on_bytes(&hello_with(&mut page, Some("clip,log")), &mut clip, 1001);
+	drain(&mut helper, &mut clip, &mut port);
+	let lines: Vec<_> = port
+		.messages()
+		.into_iter()
+		.filter(|m| m.channel == Channel::Log)
+		.collect();
+	assert_eq!(lines.len(), 1);
+	assert_eq!(lines[0].data, b"early");
 }
 
 #[test]
@@ -1874,4 +1883,60 @@ fn the_broker_keeps_slots_and_sweeps() {
 	assert_eq!(broker.slots_for(Channel::Unknown), 0);
 	assert_eq!(broker.all_slots(), 0);
 	assert_eq!(broker.sweep(|_| false), 0);
+}
+
+#[test]
+fn the_helper_repeats_its_hello_each_second_until_a_page_answers_and_gives_up_after_five() {
+	let mut rig = Rig::new();
+	let mut helper = rig.helper();
+	let mut clip = FakeClip::new();
+	let mut port = FakePort::default();
+	helper.start(&mut clip);
+	helper.tick(&mut clip, 10_000);
+	drain(&mut helper, &mut clip, &mut port);
+	assert_eq!(
+		port.messages().iter().filter(|m| is_hello_msg(m)).count(),
+		1
+	);
+	assert_eq!(helper.next_due(10_000), Some(HELLO_RETRY_MS));
+	helper.tick(&mut clip, 10_000 + HELLO_RETRY_MS - 1);
+	drain(&mut helper, &mut clip, &mut port);
+	assert!(port.messages().is_empty());
+	let mut now = 10_000;
+	for _ in 0..HELLO_RETRIES {
+		now += HELLO_RETRY_MS;
+		helper.tick(&mut clip, now);
+		drain(&mut helper, &mut clip, &mut port);
+		assert_eq!(
+			port.messages().iter().filter(|m| is_hello_msg(m)).count(),
+			1
+		);
+	}
+	now += HELLO_RETRY_MS;
+	helper.tick(&mut clip, now);
+	drain(&mut helper, &mut clip, &mut port);
+	assert!(port.messages().is_empty());
+	assert_eq!(helper.next_due(now), None);
+}
+
+#[test]
+fn a_page_hello_ends_the_repeats() {
+	let mut rig = Rig::new();
+	let mut helper = rig.helper();
+	let mut clip = FakeClip::new();
+	let mut port = FakePort::default();
+	let mut page = Page { next: 0 };
+	helper.start(&mut clip);
+	helper.tick(&mut clip, 0);
+	helper.tick(&mut clip, HELLO_RETRY_MS);
+	helper.on_bytes(&page.hello(), &mut clip, HELLO_RETRY_MS + 1);
+	drain(&mut helper, &mut clip, &mut port);
+	port.messages();
+	helper.tick(&mut clip, 5 * HELLO_RETRY_MS);
+	drain(&mut helper, &mut clip, &mut port);
+	assert!(port.messages().iter().all(|m| !is_hello_msg(m)));
+}
+
+fn is_hello_msg(message: &Msg) -> bool {
+	message.channel == Channel::Ctl && message.op == "hello"
 }

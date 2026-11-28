@@ -57,6 +57,11 @@ pub const DEBOUNCE_MS: u32 = 30;
 pub const SET_TIMEOUT_MS: u32 = 15_000;
 /// A half-read frame with nothing more coming is given up after this long (the page restarted mid-packet).
 pub const PARTIAL_MS: u32 = 1_500;
+/// Until a page has said hello, the helper says it again after this long, at most `HELLO_RETRIES` times. The page's first answer can be lost in
+/// the guest's serial driver (a receive interrupt that arrives with the transmit-empty one the helper's own write raised, SPEC.md "Before the
+/// helper is up"); a fresh transmission raises a fresh interrupt, which reads what is waiting.
+pub const HELLO_RETRY_MS: u32 = 1_000;
+pub const HELLO_RETRIES: u8 = 5;
 /// The room for small messages (hello, credit, offer, ok, errors) waiting to be written ahead of any data.
 const URGENT: usize = 1_536;
 const JOBS: usize = 8;
@@ -221,6 +226,9 @@ struct State {
 	q_head: usize,
 	q_len: usize,
 	boot: BootLog,
+	/// When the helper last said hello with no session, and how many times it has repeated itself.
+	hello_at: Option<u32>,
+	hello_retries: u8,
 }
 
 /// What the shell does next, taken from the helper's queue with [`Helper::next_task`].
@@ -318,6 +326,8 @@ impl<'a> Helper<'a> {
 				queue: [0; QUEUE],
 				q_head: 0,
 				q_len: 0,
+				hello_at: None,
+				hello_retries: 0,
 				boot: BootLog {
 					text: [[0; BOOT_TEXT]; BOOT_LINES],
 					len: [0; BOOT_LINES],
@@ -492,6 +502,13 @@ impl<'a> Helper<'a> {
 		if self.st.taken > 0 {
 			consider(self.st.last_rx.wrapping_add(PARTIAL_MS));
 		}
+		if let (false, Some(at), true) = (
+			self.st.session,
+			self.st.hello_at,
+			self.st.hello_retries < HELLO_RETRIES,
+		) {
+			consider(at.wrapping_add(HELLO_RETRY_MS));
+		}
 		due
 	}
 
@@ -526,6 +543,17 @@ impl<'a> Helper<'a> {
 	/// Timed work: a settled clipboard change becomes an offer, a stale `set` is dropped, a half-read frame is given up.
 	pub fn tick<C: Clipboard>(&mut self, clip: &mut C, now: u32) {
 		let Helper { parser, st, .. } = self;
+		if !st.session && st.hello_retries < HELLO_RETRIES {
+			match st.hello_at {
+				None => st.hello_at = Some(now),
+				Some(at) if now.wrapping_sub(at) >= HELLO_RETRY_MS => {
+					st.hello_at = Some(now);
+					st.hello_retries += 1;
+					st.queue_hello();
+				}
+				Some(_) => {}
+			}
+		}
 		if let Some(at) = st.debounce {
 			if (now.wrapping_sub(at) as i32) >= 0 {
 				st.debounce = None;
@@ -1167,14 +1195,17 @@ impl State {
 		}
 	}
 
-	/// A page that has said hello: what the helper logged before it, if the page wants it, goes out once.
+	/// A page that has said hello and listed `log`: what the helper logged before it goes out, once.
 	fn flush_boot(&mut self) {
-		let wanted = self.page.has_channel(Channel::Log, 1);
+		// Kept until a page that lists `log` has said hello: the visitor may turn diagnostics on after the machine started.
+		if !self.page.has_channel(Channel::Log, 1) {
+			return;
+		}
 		for at in 0..self.boot.count {
 			let len = self.boot.len.get(at).copied().map_or(0, usize::from);
 			let level = self.boot.level.get(at).copied().map_or(0, u32::from);
 			let line = self.boot.text.get(at).copied().unwrap_or([0; BOOT_TEXT]);
-			if let (true, Some(text)) = (wanted, line.get(..len)) {
+			if let Some(text) = line.get(..len) {
 				self.send_log(level, text);
 			}
 		}
