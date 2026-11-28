@@ -1,0 +1,22 @@
+# The Host Link Kit's Windows setup: one project for Windows 95 and later and ReactOS.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+[product]
+id        = "hq.liminal.host-link-kit"
+name      = "Liminal Host Link Kit"
+publisher = "Liminal HQ"
+version   = "0.1.0"
+licence   = "LICENCE.TXT"
+
+[defaults]
+scope = "user"
+theme = "hostlink-classic"
+
+# `liminst build -t windows-x86` makes SETUP.LPK beside the Win32 runtime's SETUP.EXE (kit/build-disc.sh).
+[[target]]
+id       = "windows-x86"
+renderer = "win32-classic"
+theme    = "hostlink-classic"
+outputs  = ["zip"]

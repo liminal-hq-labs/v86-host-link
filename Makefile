@@ -3,7 +3,7 @@
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
-.PHONY: validate fmt clippy test vectors sessions page win32 win32-images wine-modules headers lint-docker markdown shell actionlint conformance conformance-core conformance-wine demo e2e
+.PHONY: validate fmt clippy test vectors sessions page win32 win32-images wine-modules headers lint-docker markdown shell actionlint conformance conformance-core conformance-wine demo e2e kit kit-e2e
 
 validate: fmt clippy test vectors sessions page win32 headers
 	@echo "validate: ok"
@@ -102,3 +102,15 @@ e2e: win32
 	cd harness && bun install --frozen-lockfile
 	cd harness && bun check-demo.ts
 	cd harness && BROWSER=firefox bun check-demo.ts
+
+# The Host Link Kit's Windows setup and disc: the helpers, the pinned Liminal Installer (kit/win32/liminst.rev, built into the shared caches),
+# the setup, and kit/dist/hostlink-kit.iso with its floppy image. Not part of `validate`: the first run builds `liminst` (about 4 minutes).
+kit: win32
+	bash kit/build-disc.sh
+	bash kit/tools/check-kit.sh
+
+# Level 3 for the kit: the disc in a ReactOS guest, SETUP.EXE through the wizard, the link up, then the uninstall. Not part of `validate`.
+kit-e2e: kit
+	bash scripts/fetch-v86.sh
+	cd harness && bun install --frozen-lockfile
+	cd harness && bun check-kit-setup.ts
