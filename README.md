@@ -10,28 +10,44 @@
 
 Guest tools, the other way round: a host link and its kit for any v86 machine.
 
-<!-- Pitch: two or three sentences on what it does and why someone would want it. Plain words, no feature list. -->
+VMware Tools and VirtualBox Guest Additions join a guest to its hypervisor. The host link does the same from the browser's side: a web page running a [v86](https://github.com/copy/v86) machine and a small helper inside the guest share the clipboard (text, formatted text and pictures), and with the **Host Link Kit** files, the clock, the screen's size, the sound card's state and volume, power and system information. It needs nothing but the guest's first serial port.
 
-> **Status:** experimental. <!-- Say what works today, what doesn't yet, and whether there are releases. -->
+> **Status:** experimental, local only (no releases). The clipboard works end to end with ReactOS 0.4.16 in the Quill web demo, where it was built; the kit's channels, its tray tool and its setup disc are being built here.
 
 ## What it's for
 
-<!-- Three to five bullets, each a real situation where someone reaches for it. -->
+- A v86 demo page where a visitor copies text from the page into a program in the guest, and back.
+- Telling a visitor why they hear nothing: the guest has muted its own sound card.
+- Installing guest tools from a CD the page inserts, then seeing the guest's state in the page's diagnostics.
+- Writing a helper for another guest (Linux, Windows 3.x) against one specification and one set of test vectors.
 
-- …
+## Use it in a page
 
-## Install and run
+```js
+import { attach } from "./host-link.js";
 
-<!-- The shortest path from nothing to running it. Packages first if there are any, then from source. -->
+const emulator = new V86({ /* … serial0 is the guest's COM1 … */ });
+const link = attach(emulator);
+link.on("message", (message) => console.log(message.channel, message.op));
+link.on("state", (state) => console.log("link", state));
+```
+
+`page/dist/host-link.js` is the whole library, one ES module with no dependency. The guest needs `HOSTLINK.EXE` (Windows 95 and later, ReactOS) started at logon.
+
+## Build and test
 
 ```sh
-# …
+make validate          # formatting, clippy, tests, vectors, the page library, the Win32 helper and its checks
+make lint-docker       # markdownlint, shellcheck and actionlint in Docker
 ```
 
 ## Documentation
 
 - [SPEC.md](SPEC.md) — behaviour and interfaces
+- [docs/architecture.md](docs/architecture.md) — how the pieces fit
 - [docs/decisions.md](docs/decisions.md) — decisions and why
+- [docs/work-packages.md](docs/work-packages.md) and [docs/progress.md](docs/progress.md) — what is being built
+- [PROVENANCE.md](PROVENANCE.md) — what came from Quill
 - [AGENTS.md](AGENTS.md) — contributor and agent rules
 
 ## Contributing

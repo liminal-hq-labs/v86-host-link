@@ -18,7 +18,7 @@
 
 ## Project status
 
-v86 Host Link is a [Liminal HQ Labs](https://github.com/liminal-hq-labs) experiment: Guest tools, the other way round: a host link and its kit for any v86 machine. It is **experimental**, so interfaces, file formats and behaviour may change between any two commits. `SPEC.md` is the source of truth for behaviour, and `docs/decisions.md` records why. The [Labs charter](https://github.com/liminal-hq-labs/.github/blob/main/docs/labs-charter.md) covers what that status means and how a project graduates.
+v86 Host Link is a [Liminal HQ Labs](https://github.com/liminal-hq-labs) experiment: Guest tools, the other way round: a host link and its kit for any v86 machine. It is **experimental**, so interfaces, file formats and behaviour may change between any two commits. `SPEC.md` is the source of truth for the protocol, `docs/decisions.md` records why, `docs/architecture.md` shows how the pieces fit, `docs/work-packages.md` and `docs/progress.md` say what is being built and what is done. The repository is **local only** until the owner says (D1), and much of it was copied from Quill (`PROVENANCE.md`). The [Labs charter](https://github.com/liminal-hq-labs/.github/blob/main/docs/labs-charter.md) covers what that status means and how a project graduates.
 
 ## Spelling and writing
 
@@ -72,7 +72,10 @@ v86 Host Link is a [Liminal HQ Labs](https://github.com/liminal-hq-labs) experim
 - **Shared CI images** come from [`liminal-hq/.github`](https://github.com/liminal-hq/.github) (`ci-rust`, `ci-web`, `tauri-ci-desktop` and others). Pick the leanest tier that fits and pin it by digest. A project image belongs here only when no shared tier covers it.
 - **Dependabot** is off. Add `.github/dependabot.yml` only when the project opts in (see `docs/new-project.md`).
 
-<!-- Add the project's toolchain pin, build container and single local gate (for example `make validate`) here. -->
+- **Toolchain.** Rust 1.98.0 (`rust-toolchain.toml`, with `rust-src` for the Win32 helpers' `core` built for a Pentium), `cargo nextest`, Bun for `page/`, Python 3 (standard library only) for the vectors and sessions, Wine and Xvfb for the helper checks, headless Chromium and Playwright's Firefox for the page.
+- **The single local gate** is `make validate` (formatting, clippy, tests, the vectors, the page library's tests and built-module drift, the Win32 helpers' build, sizes and import checks, headers). `make lint-docker` runs markdownlint, shellcheck and actionlint in Docker.
+- **Build output** goes to one shared Cargo target per toolchain under `~/.cache/v86-host-link-target/` (`CARGO_TARGET_DIR`), never a `target/` in a worktree (CI-3).
+- **Processes.** Browsers headless; Wine, Xvfb and QEMU on a private display, with `DISPLAY` set explicitly and `WAYLAND_DISPLAY` unset in every command; servers on `127.0.0.1` with a PID file; every process stopped by its own PID, never `pkill` by name.
 
 ## Licence headers
 
@@ -89,12 +92,20 @@ Use `#` comments for shell, YAML, TOML and Dockerfiles, and an XML comment for S
 
 ## Architecture rules
 
-<!-- The few rules that keep the design honest, for example "core first: the library has no UI dependency" or "all I/O is async". Delete this comment when the first rule lands. -->
-
 - **SPEC first.** A change to behaviour, interfaces, settings or defaults updates `SPEC.md` in the same change.
+- **Vectors with the codecs.** A protocol change updates `SPEC.md`, `vectors/gen_vectors.py`, the vectors and both codecs (`crates/host-link-wire`, `page/`) in one change; `--check` fails otherwise.
+- **The guest core** (`host-link-wire`, `host-link-guest`, `hostlink-modabi`) is `no_std`, allocates nothing, has no `unsafe` beyond the module ABI's layout and never panics on bad input.
+- **No device knowledge in `page/`.** The page library never imports a device package; a page's glue joins them.
+- **One owner of COM1.** Guest features go through the helper, as a module or a broker client.
+- **Additive protocol 1.** New channels, tokens, keys and codes only; never a change to frames, bodies or credits.
+- **Budgets are checks.** `HOSTLINK.EXE` (WIN-2), each module 8 KiB, `HLTRAY.EXE` 16 KiB, the page module 40 KB minified, the kit disc under 1.44 MB.
+- **Copied code keeps its provenance.** `helpers/win32/w32rt/` is refreshed only from Quill with `PROVENANCE.md` updated; `docs/from-quill/` and `harness/from-quill/` are never edited.
+- **Local only.** No remote, push, tag, release, npm publish or Pages deploy until the owner says (D1).
 
 ## Testing
 
+- `make validate` — the single local gate (see [Local tooling](#local-tooling))
+- `make lint-docker` — the three Docker checks below
 - `bash scripts/check-headers.sh` — SPDX headers
 - `bash scripts/check-banner.sh` — hero banner rules and text fit (needs `xmllint`, `rsvg-convert`, `python3` and Chromium; `--shots DIR` writes frames to look at)
 - `docker run --rm -v "$PWD:/workdir" davidanson/markdownlint-cli2:v0.17.2 "**/*.md"` — markdown
@@ -112,10 +123,21 @@ State exactly what was and was not run when reporting results.
 ## Repository layout
 
 ```text
-README.md SPEC.md AGENTS.md CLAUDE.md LICENSE-APACHE LICENSE-MIT
-.editorconfig .markdownlint.jsonc .gitignore rustfmt.toml
-assets/        hero banner
-docs/          decisions and project notes
+README.md SPEC.md AGENTS.md CLAUDE.md PROVENANCE.md LICENSE-APACHE LICENSE-MIT
+.editorconfig .markdownlint.jsonc .gitignore rustfmt.toml rust-toolchain.toml Cargo.toml Makefile
+assets/        hero banner (SVG master)
+docs/          decisions, progress, architecture, work packages, one doc per topic; from-quill/ (Quill's plans)
+provenance/    SHA-256 lists of the files copied from Quill, per Quill commit
+vectors/       the shared frame and message vectors and their generator
+sessions/      conformance sessions (WP-HLG-2)
+page/          the TypeScript page library; dist/ is its committed build
+crates/        host-link-wire, host-link-guest (and hostlink-modabi)
+helpers/       win32/ (HOSTLINK.EXE, modules, tray, the pinned runtime), linux/ (hostlinkd)
+kit/           the installers and the Host Link Kit disc
+demo/          the demo page
+harness/       browser, Wine and QEMU checks; from-quill/ (Quill's originals)
 scripts/       header check, banner check and its Chromium text-fit harness
-.github/       CI workflow, issue and pull request templates, release notes configuration
+.github/       CI workflow (ready, not yet run), issue and pull request templates
 ```
+
+Evidence (screenshots, logs, recordings) lives outside the repository in `~/Documents/Liminal HQ/v86-host-link/<phase>/`, each with a note saying what it shows and what it does not verify.
