@@ -2,6 +2,12 @@
 
 Newest first. Each entry says what is done, where its evidence is (`~/Documents/Liminal HQ/v86-host-link/`) and what is next.
 
+## 2026-11-28 — Phase 5: the tray tool, power, system and log
+
+- **Done.** WP-KIT-6: `HLTRAY.EXE` (15,872 bytes of 16 KiB), a broker client with four icon states drawn from `helpers/win32/tray/art/hltray.svg`, the tooltip, its menu and the Sound card window with Play a test sound; `audio watch` (HL-30) tells the page when to send `audio stats`; Wine 31 of 31, ReactOS in v86 29 of 29 in Chromium and in Firefox (the icon found in the taskbar, `audio stats` only while the window is open, the tone counted, the microphone dot). WP-KIT-5: `HLSYS.DLL`, `HLPOWER.DLL` and `HLLOG.DLL` (one channel per module, GUEST-4), the *System* and *Log* rows asked only while the panel is open, a switch per channel group, Shut down the PC (the ACPI write 5.5 to 6.7 s after the click), and `HOSTLINK.EXE /quit` (34,304 bytes), after which the kit's uninstall succeeds. The kit disc carries every component: 258,048 bytes. `make validate` is green on `main` at `776f072`. Evidence: `phase-5-tray/`, `phase-3-sys/`.
+- **Found.** ReactOS 0.4.16 has `GetSystemTimes` and reports itself as Windows 5.2.3790. ReactOS in v86 stalls after `ExitWindowsEx` until a byte arrives on COM1, so the page sends `ctl resume` while shutting down (PAGE-10). ReactOS sent the helper no `WM_QUERYENDSESSION` when the page asked for the shutdown. A module does not hear a new `hello`, so the tray reads the card through WINMM itself; WP-FIX-1 closes that.
+- **Next.** WP-VEND-1 (the Quill pull requests) is running; WP-FIX-1.
+
 ## 2026-11-28 — Phase 3: the audio channel
 
 - **Done.** WP-KIT-4 (the audio channel): `HLAUDIO.DLL` (8,192 bytes of 8 KiB; `devices`, `mixer` with `source=user` and `self`, `set`, `play`, `played`; no polling), `page/src/audio.ts` (page module 38,048 bytes, +1,549), the demo's Audio rows, Keep in step, the badge button and Play a test sound (`demo/kit.js`, `demo/rules.js`), `docs/audio-probe.md`. Checked: `make validate`, the Wine `audio` scenario (14 checks, no audio driver), `check-audio.ts` 28 of 28 in Chromium 156 and Firefox, `check-demo.ts` 14 of 14 in both, the rules' 1,000 seeded sequences.

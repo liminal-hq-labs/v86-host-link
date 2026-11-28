@@ -13,13 +13,14 @@ Each package has one builder, a topic branch in a worktree under `~/source/workt
 | 2 | WP-DEMO-1 | The demo page and the headless v86 harness (Chromium and Firefox), the helper started from a disc in a restored ReactOS | here | WP-SEED-2 | Done |
 | — | WP-HLG-2b | The rest of WP-HLG-2: the `Transport` seam, `GuestClipboard`, `html` and `png`, the streaming lane | here | WP-KIT-2 | Later, with the Linux helper |
 | 3 | WP-KIT-3 | The helper's module loader, the broker and the budget | here | WP-KIT-2 | Done |
-| 4 | WP-KIT-4 | The audio channel: `HLAUDIO.DLL`, Keep in step, Play a test sound | here | WP-KIT-3 | Running |
-| 4 | WP-KIT-5 | Power, system information and log: `HLSYS.DLL`, the rows, Shut down the PC | here | WP-KIT-3 | Running (with the helper's `/quit`) |
+| 4 | WP-KIT-4 | The audio channel: `HLAUDIO.DLL`, Keep in step, Play a test sound | here | WP-KIT-3 | Done |
+| 4 | WP-KIT-5 | Power, system information and log: `HLSYS.DLL`, the rows, Shut down the PC | here | WP-KIT-3 | Done (`HLSYS.DLL`, `HLPOWER.DLL`, `HLLOG.DLL`, the helper's `/quit`) |
 | — | WP-SIZE-1 | Bring `HOSTLINK.EXE` back toward 26 KiB (the loader and broker cost 9.7 KB) | here | WP-KIT-6 | Later, optional |
-| 5 | WP-KIT-6 | The tray icon and the sound card window: `HLTRAY.EXE` | here | WP-KIT-4 | |
+| 5 | WP-KIT-6 | The tray icon and the sound card window: `HLTRAY.EXE` | here | WP-KIT-4 | Done |
 | 6 | WP-KIT-7a | The Windows setup (Liminal Installer) and the Host Link Kit CD, first cut with the helper alone; later packages enable their components | here | WP-DEMO-1 | Done |
 | 6 | WP-KIT-7 | The setup and the CD with every component, the Startup shortcut once Liminal Installer has the place | here | WP-KIT-4 to WP-KIT-6, INS-30 | |
-| 7 | WP-VEND-1 | Vendor the built kit into the Quill Remix | Quill | WP-KIT-6 | |
+| 7 | WP-VEND-1 | Vendor the built kit into the Quill Remix | Quill | WP-KIT-6 | Running: two stacked Quill pull requests from `776f072` |
+| 7 | WP-FIX-1 | Modules hear the page's `hello` (so `HLAUDIO.DLL` re-sends `devices` and `mixer`), more module slots, the broker's patience with a busy tool | here | WP-KIT-6 | Next |
 | 8 | WP-KIT-8 | The Linux kit: `hostlinkd`'s channels and `install.sh` | here | WP-HLG-3 | Later |
 | 8 | WP-KIT-9 | Pointer feedback for Follow | here | WP-KIT-3 and Quill's WP-PTR-4 | Later |
 
