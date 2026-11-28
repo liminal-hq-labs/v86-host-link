@@ -6,7 +6,7 @@
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 #
-# usage: python3 -I win9x/tools/pe-digest.py FILE...      (a digest and the file's size per line)
+# usage: python3 -I helpers/win32/tools/pe-digest.py FILE...      (a digest and the file's size per line)
 import hashlib
 import struct
 import sys

@@ -2,7 +2,7 @@
 	"name": "host-link",
 	"private": true,
 	"version": "0.1.0",
-	"description": "The page's end of the host link: LHQ-PKT and LHQ-FILE frames over v86's COM1, channels, credits and statistics. See docs/host-link.md.",
+	"description": "The page's end of the host link: LHQ-PKT and LHQ-FILE frames over v86's COM1, channels, credits and statistics. See SPEC.md.",
 	"type": "module",
 	"main": "src/index.ts",
 	"scripts": {

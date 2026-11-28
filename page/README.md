@@ -1,11 +1,11 @@
 # host-link
 
-The page's end of the host link: `LHQ-PKT` and `LHQ-FILE` frames over the guest's COM1, as v86 delivers them. It finds frames in noise and resynchronises after an error, checks CRCs, reassembles messages per channel, paces its sending with the helper's credits, sends packets in priority order, answers errors and counts everything. The protocol is [`docs/host-link.md`](../../../../docs/host-link.md) (SITE-30); this package is SITE-31. It has no runtime dependency, and no clipboard, file or time behaviour yet: those are built on the `message` event and `send` by later packages.
+The page's end of the host link: `LHQ-PKT` and `LHQ-FILE` frames over the guest's COM1, as v86 delivers them. It finds frames in noise and resynchronises after an error, checks CRCs, reassembles messages per channel, paces its sending with the helper's credits, sends packets in priority order, answers errors and counts everything. The protocol is [`SPEC.md`](../SPEC.md). It has no runtime dependency, and no clipboard, file or time behaviour yet: those are built on the `message` event and `send` by later packages.
 
 ## API
 
 ```ts
-import { attach } from "./lib/host-link.js";
+import { attach } from "./dist/host-link.js";
 
 const host = attach(emulator);              // listens on serial0, sends hello, retries it every 5 s until answered
 host.on("state", (state) => {});            // "waiting" | "ready" | "stalled" | "version" | "closed"
@@ -30,7 +30,7 @@ host.detach();
 | `src/link.ts` | `hello`, credits, per-channel queues in priority order, error replies, statistics |
 | `src/index.ts` | `attach` and the public types |
 | `test/` | `bun test`: the shared vectors, a random-input test, the fake-bus tests |
-| `build.ts` | Builds `../../lib/host-link.js` (`--check` fails on drift; 40 KB budget) |
+| `build.ts` | Builds `../../dist/host-link.js` (`--check` fails on drift; 40 KB budget) |
 
 ## Use
 
@@ -38,11 +38,11 @@ host.detach();
 bun install
 bun test
 bun run typecheck
-bun run build        # writes site/try-reactos/lib/host-link.js; commit it
+bun run build        # writes page/dist/host-link.js; commit it
 bun run check:built  # what CI runs
 ```
 
-The shared vectors are in `tests/host-link/vectors/` at the repository root and are read by the guest's Rust codec (`crates/quill-hostlink`) too; `tests/host-link/gen_vectors.py` writes them from the specification.
+The shared vectors are in `vectors/data/` at the repository root and are read by the guest's Rust codec (`crates/quill-hostlink`) too; `vectors/gen_vectors.py` writes them from the specification.
 
 ## Tested with
 

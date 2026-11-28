@@ -159,7 +159,7 @@ export class Link {
 	 * Attaches to a machine (a cold boot or a restored state): forgets everything in flight and sends `hello`.
 	 *
 	 * With `hold` the `hello` is **not** sent yet: a byte the page queues in v86's serial port while ReactOS's `serial.sys` is still starting
-	 * leaves the guest deaf for good (docs/host-link.md, "Before the helper is up", SITE-91). The first frame from the guest (the helper's own
+	 * leaves the guest deaf for good (SPEC.md, "Before the helper is up", SITE-91). The first frame from the guest (the helper's own
 	 * `hello`) ends the hold and is answered with the page's `hello`. A stray byte that is not a frame does not.
 	 */
 	start(options: { hold?: boolean } = {}): void {
@@ -244,7 +244,7 @@ export class Link {
 
 	/**
 	 * Drops the messages with these ids that have not been written whole. One that is half written is abandoned: the rest of its packets are not sent,
-	 * and the peer drops it when the next message on its channel begins (docs/host-link.md, "Messages").
+	 * and the peer drops it when the next message on its channel begins (SPEC.md, "Messages").
 	 */
 	cancel(ids: number[]): void {
 		for (const queue of this.#queues.values()) {

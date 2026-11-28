@@ -1,5 +1,5 @@
 // HOSTLINK.EXE: the ReactOS demo's guest helper. It joins the clipboard viewer chain with a hidden window, owns COM1, and speaks the host link
-// (docs/host-link.md) with the page: the guest's copies go out, the page's copies come in. All the deciding is in `quill-hostlink-guest`
+// (SPEC.md) with the page: the guest's copies go out, the page's copies come in. All the deciding is in `quill-hostlink-guest`
 // (tested on the host); this file is the Win32 around it. One thread, one loop: messages, a read of the port, the helper's timers, one packet out.
 //
 // (c) Copyright 2026 Liminal HQ, Scott Morris

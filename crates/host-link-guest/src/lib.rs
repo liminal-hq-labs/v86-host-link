@@ -3,7 +3,7 @@
 // (c) Copyright 2026 Liminal HQ, Scott Morris
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
-// `win9x/hostlink` (HOSTLINK.EXE) owns the port, the window and the clipboard; this crate owns everything that decides what to say: the
+// `helpers/win32/hostlink` (HOSTLINK.EXE) owns the port, the window and the clipboard; this crate owns everything that decides what to say: the
 // handshake, the credit after each packet, the clipboard's offers (once per change, never for the helper's own writes), the parts of a `set`
 // gathered before the clipboard is touched, and the packets of a big message sent one at a time between reads. The two seams, `Port` and
 // `Clipboard`, are what the shell implements and the tests fake. Nothing here allocates, and every buffer is the caller's.
@@ -33,12 +33,12 @@ use quill_hostlink::{
 /// The name `hello` gives the helper.
 pub const APP: &str = "HOSTLINK/0.1.0";
 /// The page may have this many frame bytes in flight: one longest packet (header and payload) with a little room, so a second full packet
-/// waits for the credit. Specified in docs/host-link.md; v86's UART stops taking bytes when it holds more (WP-HOST-1).
+/// waits for the credit. Specified in SPEC.md; v86's UART stops taking bytes when it holds more (WP-HOST-1).
 pub const WINDOW: u32 = 4_352;
 /// Text and rich text of at most this many bytes follow an offer at once; anything else waits for the page's `get`.
 pub const TEXT_AUTO_MAX: usize = 256 * 1024;
 pub const RTF_AUTO_MAX: usize = 1024 * 1024;
-/// The per-format limits (docs/host-link.md): the helper refuses more.
+/// The per-format limits (SPEC.md): the helper refuses more.
 pub const TEXT_MAX: usize = 1024 * 1024;
 pub const RTF_MAX: usize = 4 * 1024 * 1024;
 pub const DIB_MAX: usize = 4 * 1024 * 1024;

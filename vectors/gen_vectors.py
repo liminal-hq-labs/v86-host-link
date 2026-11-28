@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# Writes the host link's golden vectors (tests/host-link/vectors/*.bin and *.json) from the specification, independent of both codecs.
+# Writes the host link's golden vectors (vectors/data/*.bin and *.json) from the specification, independent of both codecs.
 #
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
-"""Run as `python3 -I tests/host-link/gen_vectors.py` to write the vectors, or with `--check` to fail when the files on disk differ.
+"""Run as `python3 -I vectors/gen_vectors.py` to write the vectors, or with `--check` to fail when the files on disk differ.
 
 Each case is NAME.bin (the bytes on the line) and NAME.json (what both codecs must report for them). The JSON holds:
 
@@ -12,7 +12,7 @@ Each case is NAME.bin (the bytes on the line) and NAME.json (what both codecs mu
   events    what the frame parser reports: packet, file-begin, file-data (consecutive ones joined), file-end, error
   messages  what the message layer reports: message, or error (crc, too-large, unknown, malformed)
 
-The expected values are built here from docs/host-link.md, with zlib's CRC-32, so a bug shared by the two codecs cannot hide.
+The expected values are built here from SPEC.md, with zlib's CRC-32, so a bug shared by the two codecs cannot hide.
 """
 
 import hashlib
@@ -22,7 +22,7 @@ import sys
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "vectors")
+OUT = os.path.join(HERE, "data")
 MAX_PAYLOAD = 4096
 DEFAULT_MAX = 8388608
 CHANNELS = ("ctl", "clip", "file", "time", "display")

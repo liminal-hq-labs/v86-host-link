@@ -1,5 +1,5 @@
 // The Win32 calls the helper makes: ANSI entry points only, imported by name, nothing newer than Windows 95 (the one later call is looked up
-// with GetProcAddress). The allowlist is win9x/tools/hostlink-imports.allow.
+// with GetProcAddress). The allowlist is helpers/win32/tools/hostlink-imports.allow.
 //
 // (c) Copyright 2026 Liminal HQ, Scott Morris
 // SPDX-License-Identifier: Apache-2.0 OR MIT

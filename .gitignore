@@ -3,6 +3,10 @@
 
 # Rust build output
 /target/
+/helpers/win32/target/
+
+# Built Windows helpers
+/helpers/win32/dist/
 
 # JavaScript dependencies and build output
 node_modules/

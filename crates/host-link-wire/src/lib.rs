@@ -1,4 +1,4 @@
-// The host link's codec for the guest end: the frames on COM1, the messages in them and the credits that pace the page. Specified in docs/host-link.md.
+// The host link's codec for the guest end: the frames on COM1, the messages in them and the credits that pace the page. Specified in SPEC.md.
 //
 // (c) Copyright 2026 Liminal HQ, Scott Morris
 // SPDX-License-Identifier: Apache-2.0 OR MIT

@@ -25,7 +25,7 @@ describe("no network", () => {
 	});
 
 	test("the page's glue names none either", () => {
-		const glue = code(readFileSync(join(import.meta.dir, "../../../host-link.js"), "utf8"));
+		const glue = code(readFileSync(join(import.meta.dir, "../dist/host-link.js"), "utf8"));
 		expect(FORBIDDEN.exec(glue)?.[0] ?? null).toBeNull();
 	});
 });

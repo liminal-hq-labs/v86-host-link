@@ -1,4 +1,4 @@
-// The page's end of the host link: `attach(emulator)` joins a `Link` to v86's first serial port. The protocol is docs/host-link.md.
+// The page's end of the host link: `attach(emulator)` joins a `Link` to v86's first serial port. The protocol is SPEC.md.
 //
 // (c) Copyright 2026 Liminal HQ, Scott Morris
 // SPDX-License-Identifier: Apache-2.0 OR MIT

@@ -1,4 +1,4 @@
-// The page's end of the host link (LHQ-PKT frames over COM1), built from site/try-reactos/packages/host-link by `bun run build`. Do not edit.
+// The page's end of the host link (LHQ-PKT frames over COM1), built from page/ by `bun run build`. Do not edit.
 //
 // (c) Copyright 2026 Liminal HQ, Scott Morris
 // SPDX-License-Identifier: Apache-2.0 OR MIT

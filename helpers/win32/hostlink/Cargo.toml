@@ -21,7 +21,7 @@ name = "hlclip"
 path = "src/hlclip.rs"
 
 [dependencies]
-quill-hostlink-guest = { path = "../../crates/quill-hostlink-guest" }
+quill-hostlink-guest = { path = "../../../crates/host-link-guest" }
 
 [package.metadata.quill]
 layer = "shell"

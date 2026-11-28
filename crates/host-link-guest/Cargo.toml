@@ -7,7 +7,7 @@ publish = false
 description = "The ReactOS demo's link helper, minus the Win32 calls: the clipboard bridge's state machine over the host link, with no allocation, no unsafe and no panics"
 
 [dependencies]
-quill-hostlink = { path = "../quill-hostlink" }
+quill-hostlink = { path = "../host-link-wire" }
 
 [package.metadata.quill]
 layer = "base"
