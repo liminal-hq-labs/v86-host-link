@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
 [workspace]
-members = ["hostlink", "w32rt", "mods/hltest", "mods/hlbrk"]
+members = ["hostlink", "w32rt", "mods/hltest", "mods/hlbrk", "mods/hlaudio"]
 # HOSTLINK.EXE is built by build.sh with its own link line.
 default-members = ["hostlink"]
 resolver = "2"
@@ -19,3 +19,8 @@ lto = true
 codegen-units = 1
 strip = true
 overflow-checks = true
+
+# HLAUDIO.DLL's arithmetic is on values the guest's drivers hand it (ranges, counts); it wraps rather than panics, and every check it
+# would otherwise carry is code against the module's 8 KiB budget.
+[profile.release.package.hostlink-mod-audio]
+overflow-checks = false

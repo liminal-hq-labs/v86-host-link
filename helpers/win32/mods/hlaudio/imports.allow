@@ -1,0 +1,16 @@
+# The functions HLAUDIO.DLL may import, as dll!Function: Windows 95's WINMM (the mixer, the first output's capabilities, PlaySoundA) and the
+# panic handler's ExitProcess (W9X-134). ReactOS 0.4.16 exports the same.
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+kernel32.dll!ExitProcess
+winmm.dll!PlaySoundA
+winmm.dll!mixerClose
+winmm.dll!mixerGetControlDetailsA
+winmm.dll!mixerGetLineControlsA
+winmm.dll!mixerGetLineInfoA
+winmm.dll!mixerGetNumDevs
+winmm.dll!mixerOpen
+winmm.dll!mixerSetControlDetails
+winmm.dll!waveInGetNumDevs
+winmm.dll!waveOutGetDevCapsA
+winmm.dll!waveOutGetNumDevs

@@ -1,0 +1,25 @@
+# HLAUDIO.DLL: the `audio` channel module: the guest's sound devices and mixer, `set`, `play`. Product module of the Host Link Kit.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+[package]
+name = "hostlink-mod-audio"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "The audio channel module: WINMM's devices and mixer to the page, the page's volume and test sound to the guest"
+license = "Apache-2.0 OR MIT"
+
+[lib]
+name = "hlaudio"
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+hostlink-modabi = { path = "../../../../crates/hostlink-modabi" }
+quill-w32rt = { path = "../../w32rt", features = ["dll"] }
+
+[features]
+# A test build that answers `audio probe` with what the guest's mixer and wave drivers say (docs/audio-probe.md). Never on a product disc.
+probe = []

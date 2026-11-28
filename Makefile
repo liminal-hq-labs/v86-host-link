@@ -3,9 +3,9 @@
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
-.PHONY: validate fmt clippy test vectors sessions page win32 win32-images wine-modules headers lint-docker markdown shell actionlint conformance conformance-core conformance-wine demo e2e kit kit-e2e
+.PHONY: validate fmt clippy test vectors sessions page kit-rules win32 win32-images wine-modules headers lint-docker markdown shell actionlint conformance conformance-core conformance-wine demo e2e e2e-audio kit kit-e2e
 
-validate: fmt clippy test vectors sessions page win32 headers
+validate: fmt clippy test vectors sessions page kit-rules win32 headers
 	@echo "validate: ok"
 
 # The Win32 helpers are their own workspace and build `core` from source, which needs RUSTC_BOOTSTRAP on a stable toolchain.
@@ -37,7 +37,11 @@ page:
 	cd page && bun run typecheck
 	cd page && bun run check:built
 
-# Builds HOSTLINK.EXE and HLCLIP.EXE (their budgets are in build.sh) and the test pieces in dist/test/ (HLTEST.DLL and its variants, HLBRK.EXE,
+# The demo's audio rules (taper, echo rules of Keep in step, the badge) and the 1,000 seeded sequences: pure functions, no browser.
+kit-rules:
+	cd harness && bun test rules.test.ts
+
+# Builds HOSTLINK.EXE, HLAUDIO.DLL and HLCLIP.EXE (their budgets are in build.sh) and the test pieces in dist/test/ (HLTEST.DLL and its variants, HLBRK.EXE,
 # a helper Wine can read), then checks the imports, the instruction set and each module's image.
 win32:
 	$(WIN32_ENV) bash helpers/win32/build.sh
@@ -50,12 +54,15 @@ win32:
 win32-images:
 	for name in HLTEST HLTESTC HLTESTB HLTESTM; do bash helpers/win32/tools/check-dll.sh helpers/win32/dist/test/$$name.DLL 0x62F00000 || exit 1; done
 	bash helpers/win32/tools/check-dll.sh helpers/win32/dist/test/HLTESTR.DLL 0x00400000
+	for name in dist/HLAUDIO.DLL dist/test/HLAUDIOC.DLL dist/test/HLAUDIOP.DLL; do bash helpers/win32/tools/check-dll.sh helpers/win32/$$name 0x62000000 || exit 1; done
+	cd helpers/win32 && for name in dist/HLAUDIO.DLL dist/test/HLAUDIOC.DLL; do bash tools/check-imports.sh $$name mods/hlaudio/imports.allow && bash tools/scan-pentium.sh $$name || exit 1; done
+	cd helpers/win32 && bash tools/check-imports.sh dist/test/HLAUDIOP.DLL mods/hlaudio/probe-imports.allow && bash tools/scan-pentium.sh dist/test/HLAUDIOP.DLL
 	cd helpers/win32 && for name in HLTEST HLTESTC HLTESTR HLTESTB HLTESTM; do bash tools/check-imports.sh dist/test/$$name.DLL mods/hltest/imports.allow && bash tools/scan-pentium.sh dist/test/$$name.DLL || exit 1; done
 	cd helpers/win32 && bash tools/check-imports.sh dist/test/HLBRK.EXE mods/hlbrk/imports.allow && bash tools/scan-pentium.sh dist/test/HLBRK.EXE
 	cd helpers/win32 && bash tools/check-imports.sh dist/test/HOSTLINKW.EXE && bash tools/scan-pentium.sh dist/test/HOSTLINKW.EXE
 
-# The loader and the broker under Wine: 200 load-and-free cycles, refused modules, the module's hello and routing, subscribers. Not part of
-# `validate` (needs Wine and Xvfb). HOSTLINK_MODULES_LOG names a file for the run's log.
+# The loader and the broker under Wine: 200 load-and-free cycles, refused modules, the module's hello and routing, HLAUDIO.DLL on a winmm with no
+# hardware, subscribers. Not part of `validate` (needs Wine and Xvfb). HOSTLINK_MODULES_LOG names a file for the run's log.
 wine-modules: win32
 	DISPLAY= WAYLAND_DISPLAY= bash helpers/win32/tools/wine-hostlink-modules.sh $(if $(HOSTLINK_MODULES_LOG),--log "$(HOSTLINK_MODULES_LOG)")
 
@@ -65,7 +72,7 @@ headers:
 lint-docker: markdown shell actionlint
 
 markdown:
-	docker run --rm -v "$(CURDIR):/workdir" davidanson/markdownlint-cli2:v0.17.2 "**/*.md" "#page/node_modules"
+	docker run --rm -v "$(CURDIR):/workdir" davidanson/markdownlint-cli2:v0.17.2 "**/*.md" "#page/node_modules" "#harness/node_modules"
 
 shell:
 	docker run --rm -v "$(CURDIR):/mnt" -w /mnt koalaman/shellcheck:stable scripts/*.sh helpers/win32/build.sh helpers/win32/tools/*.sh
@@ -114,3 +121,12 @@ kit-e2e: kit
 	bash scripts/fetch-v86.sh
 	cd harness && bun install --frozen-lockfile
 	cd harness && bun check-kit-setup.ts
+
+# The audio channel end to end in the same guest, with Quill's sound card attached (HL_MACHINE_DIR names the staged machine whose lib/ac97.js has
+# `codec()`; the default is the Host Link Kit's worktree in Quill). Not part of `validate`.
+e2e-audio: win32
+	bash scripts/fetch-v86.sh
+	bash harness/make-test-media.sh
+	cd harness && bun install --frozen-lockfile
+	cd harness && bun check-audio.ts
+	cd harness && BROWSER=firefox bun check-audio.ts

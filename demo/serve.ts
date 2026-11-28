@@ -7,7 +7,8 @@
 //   /            demo/                         the page
 //   /page/       page/dist/                    the host-link module (rebuild it with `bun run build` in page/)
 //   /v86/        demo/vendor/v86/              the emulator (scripts/fetch-v86.sh)
-//   /machine/    HL_MACHINE_DIR                a staged machine, read-only: web-manifest.json and data/ only
+//   /machine/    HL_MACHINE_DIR                a staged machine, read-only: web-manifest.json, data/ and lib/ac97.js (Quill's built sound card, which the
+//                                              demo loads at run time when it is there: no copy is kept here and nothing depends on it)
 //   /media/      harness/media/                the test media (harness/make-test-media.sh)
 // Environment: PORT (8180 to 8199, default 8180), PID_FILE (default demo/serve.pid), HL_MACHINE_DIR (default: the sound demo's staged ReactOS desktop in Quill's worktree).
 // The origin policy: only a Host of this server, only same-origin requests (an Origin or Referer from elsewhere is refused), and a
@@ -32,9 +33,9 @@ const pidFile = path.resolve(process.env.PID_FILE || path.join(here, "serve.pid"
 const routes: [string, string, RegExp | null][] = [
 	["/page/", path.join(root, "page/dist"), null],
 	["/v86/", path.join(here, "vendor/v86"), null],
-	["/machine/", machineDir, /^(web-manifest\.json|data\/.+)$/],
+	["/machine/", machineDir, /^(web-manifest\.json|lib\/ac97\.js|data\/.+)$/],
 	["/media/", path.join(root, "harness/media"), null],
-	["/", here, /^(index\.html|demo\.js|demo\.css)$/],
+	["/", here, /^(index\.html|demo\.js|demo\.css|kit\.js|rules\.js)$/],
 ];
 
 const types: Record<string, string> = {
@@ -46,7 +47,8 @@ const types: Record<string, string> = {
 	".wasm": "application/wasm",
 };
 const origin = `http://127.0.0.1:${port}`;
-const policy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+// The sound card's audio worklet is built from a blob URL (Firefox holds that to script-src), so blob: is allowed for scripts; nothing else is.
+const policy = "default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 function refuse(res: http.ServerResponse, status: number, why: string) {
 	res.writeHead(status, { "content-type": "text/plain; charset=utf-8" });

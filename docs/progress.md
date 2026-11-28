@@ -2,6 +2,12 @@
 
 Newest first. Each entry says what is done, where its evidence is (`~/Documents/Liminal HQ/v86-host-link/`) and what is next.
 
+## 2026-11-28 — Phase 3: the audio channel
+
+- **Done.** WP-KIT-4 (the audio channel): `HLAUDIO.DLL` (8,192 bytes of 8 KiB; `devices`, `mixer` with `source=user` and `self`, `set`, `play`, `played`; no polling), `page/src/audio.ts` (page module 38,048 bytes, +1,549), the demo's Audio rows, Keep in step, the badge button and Play a test sound (`demo/kit.js`, `demo/rules.js`), `docs/audio-probe.md`. Checked: `make validate`, the Wine `audio` scenario (14 checks, no audio driver), `check-audio.ts` 28 of 28 in Chromium 156 and Firefox, `check-demo.ts` 14 of 14 in both, the rules' 1,000 seeded sequences.
+- **Found.** The mixer is not empty and drives the codec; the driver is linear in decibels, so the page owns the taper; the tone must be stereo; the demo's policy had to allow `blob:` scripts or the card falls back to a script processor and ReactOS replays a sound for 15 s.
+- **Next.** WP-KIT-5 (power, sys, log, `/quit`) is running; then the tray tool (WP-KIT-6).
+
 ## 2026-11-28 — Phase 4: the Windows setup and the Host Link Kit CD, first cut
 
 - **Done.** WP-KIT-7a: `kit/win32/` is a Liminal Installer project built with a pinned export of the installer (`bf44a32`, `kit/win32/liminst.rev`, `kit/tools/fetch-liminst.sh`), with the **Host link** component and the other three written as one-line enables; `kit/build-disc.sh` makes `hostlink-kit.iso` (235,520 bytes, ISO 9660 and Joliet, by `xorriso` because the installer's media builder is not built) and a floppy image, with `AUTORUN.INF`, `README.TXT`, `LICENSE.TXT`, `WIN32\SETUP.EXE`, `SETUP.LPK` and an icon drawn from `kit/art/hlkit.svg`. Level 3 (`make kit-e2e`): in a restored ReactOS, the CD goes in, `D:\WIN32\SETUP.EXE` runs through the Run dialog, the wizard is driven by keyboard, Host Link starts from the Start menu and the link comes up in 0.6 s, and Add/Remove Programs removes it — 14 of 14 in Chromium and in Firefox. Evidence: `phase-4-kit-disc/`.

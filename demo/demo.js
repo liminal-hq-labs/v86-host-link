@@ -5,6 +5,9 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { attach } from "/page/host-link.js";
+// kit: begin
+import * as kit from "./kit.js";
+// kit: end
 
 // Every visible string is here.
 const messages = {
@@ -73,6 +76,9 @@ function codes(counts) {
 }
 
 function render() {
+	// kit: begin
+	kit.render();
+	// kit: end
 	const link = demo.link;
 	if (!link) return;
 	const s = link.stats();
@@ -110,6 +116,9 @@ async function start() {
 	const partsUrl = new URL(manifest.parts + ".img.zst", manifestUrl);
 	const parts = await (await fetch(new URL("manifest.json", partsUrl))).json();
 	const { V86 } = await import("/v86/libv86.mjs");
+	// kit: begin
+	const cardModule = await kit.loadCard();
+	// kit: end
 	const emulator = new V86({
 		wasm_path: "/v86/v86.wasm",
 		bios: { url: "/v86/bios/seabios.bin" },
@@ -124,9 +133,18 @@ async function start() {
 		disable_speaker: true,
 	});
 	demo.emulator = emulator;
+	// kit: begin
+	kit.attachCard(demo, manifest, cardModule);
+	// kit: end
 	// A restored machine has no helper until one is started, so the page waits for the guest to speak first ("cold").
-	demo.link = attach(emulator, { mode: query.get("mode") || "cold" });
+	// kit: begin
+	const caps = ["clip", "file", "time", "display", "audio"];
+	// kit: end
+	demo.link = attach(emulator, { mode: query.get("mode") || "cold", caps });
 	demo.link.on("message", (m) => {
+		// kit: begin
+		kit.onMessage(m);
+		// kit: end
 		const entry = { t: Math.round(performance.now()), channel: m.channel, op: m.op, fields: Object.fromEntries(m.fields), len: m.data.length, data: m.data };
 		log.push(entry);
 		if (log.length > 300) log.shift();
