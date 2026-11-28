@@ -27,4 +27,3 @@ For the Quill Remix's rebuild (Quill's WP-WEB-8 and WP-PACK-6), after Quill pull
 4. Keep `blob:` in the page's `script-src`, or the card falls back to a script-processor output and ReactOS replays sounds for about 15 s.
 5. Keep `kit-link.js`'s shutdown nudge (`ctl resume` every 2 s while shutting down, PAGE-10): ReactOS in v86 stalls after `ExitWindowsEx` until a byte arrives on COM1.
 6. Serve `vendor/v86-host-link/kit/hostlink-kit.iso` beside the page for Insert the Host Link Kit CD; it is fetched only on the click.
-
