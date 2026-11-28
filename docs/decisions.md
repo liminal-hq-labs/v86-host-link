@@ -10,6 +10,7 @@ Each decision is numbered and stays here even when superseded, with a note on wh
 | D2 | Licence | `Apache-2.0 OR MIT` | House licence, and the licence of everything copied from Quill |
 | D3 | Dependency updates | No Dependabot configuration until the project opts in | Labs repositories stay quiet by default |
 | D4 | How the code arrived | Copied from Quill's open branches with `PROVENANCE.md` and a SHA-256 list per Quill commit, not with `git filter-repo` history (**Assumed**) | The sources sat on open pull requests that are still rebased; a filtered history would be rewritten again, and the hash lists keep every file traceable to its origin |
+| D6 | Palette | "Patch cable": signal teal `#3fd9b4` for the link and the page, cable copper `#e9a066` for the sound card and the guest's tools, on a teal-tinted near-black, in the hero, the docs' diagrams and the demo page | One palette with the published design artifact, and distinct among the Labs banners |
 | D5 | Relation to `v86-devices` | No package dependency either way; the sound card (`v86-ac97`) and the link meet only in a page's own glue (Quill SITE-122, SITE-129) | Each package stays reusable; the page decides what joins what |
 
 ## Protocol (HL-)
