@@ -1,33 +1,33 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-	v86 Host Link hero banner: the Liminal HQ Labs placeholder, a small flask bubbling on a bench.
+	v86 Host Link hero banner: a page window and a guest window joined by a serial cable that carries packets both ways.
 
 	(c) Copyright 2026 Liminal HQ, Scott Morris
 	SPDX-License-Identifier: Apache-2.0 OR MIT
 
-	How to edit: scripts/init-project.sh fills in the title and description. Keep the title under
-	about 16 characters and the description under about 60, or shrink their font-size. Replace the
-	flask with a scene for the project when it has one: keep the 1200 x 320 viewBox, SMIL only, the
-	.motion and .static pairs for reduced motion, data-loop on the root and animations whose dur
-	divides it. For a final wordmark, outline the title with Inkscape (export text to path) and
-	keep the paths. Check every change with scripts/check-banner.sh and its shots option, and look
-	at the frames (docs/new-project.md has the commands).
+	The vector master: edit this file, never a raster of it (scripts/check-banner.sh renders it to check).
+	Palette (its own among the Labs banners): night navy, sky blue for the page side, amber for the guest
+	side, white packets. GNOME-style window chrome: a header bar with a centred title and one round close
+	button on the right, never macOS traffic lights. 1200 x 320 viewBox, SMIL only, .motion and .static
+	pairs for reduced motion, data-loop 6 and every animation's dur divides it.
 -->
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="hero-title hero-desc" data-loop="9">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="hero-title hero-desc" data-loop="6">
 	<title id="hero-title">v86 Host Link</title>
-	<desc id="hero-desc">v86 Host Link: Guest tools, the other way round: a host link and its kit for any v86 machine. A Liminal HQ Labs experiment. An animated banner shows a flask of glowing lime liquid bubbling on a lab bench.</desc>
+	<desc id="hero-desc">v86 Host Link: guest tools, the other way round, for any v86 machine. A Liminal HQ Labs experiment. An animated banner shows a browser page window and a guest computer window joined by a serial cable, with small packets travelling along it both ways.</desc>
 
 	<style>
 		.ui { font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Adwaita Sans', Inter, sans-serif; }
 		.mono { font-family: ui-monospace, 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace; }
-		.bg-a { stop-color: #0c0e16; }
-		.bg-b { stop-color: #161a28; }
-		.edge { fill: none; stroke: #2a3040; }
+		.bg-a { stop-color: #0a1020; }
+		.bg-b { stop-color: #111a33; }
+		.edge { fill: none; stroke: #24304d; }
+		.win { fill: #16213d; }
+		.bar { fill: #1d2a4a; }
 		.static { display: none; }
 		@media (prefers-color-scheme: dark) {
-			.bg-a { stop-color: #050507; }
-			.bg-b { stop-color: #0e1019; }
-			.edge { stroke: #1d212c; }
+			.bg-a { stop-color: #04070f; }
+			.bg-b { stop-color: #0b1226; }
+			.edge { stroke: #18213a; }
 		}
 		@media (prefers-reduced-motion: reduce) {
 			.motion { display: none; }
@@ -40,79 +40,128 @@
 			<stop class="bg-a" offset="0"/>
 			<stop class="bg-b" offset="1"/>
 		</linearGradient>
-		<linearGradient id="afterglow" x1="0" y1="0" x2="1" y2="0">
+		<linearGradient id="wordmark" x1="0" y1="0" x2="1" y2="0">
 			<stop offset="0" stop-color="#ffffff"/>
-			<stop offset="0.55" stop-color="#ffaa40"/>
-			<stop offset="1" stop-color="#f43f5e"/>
+			<stop offset="0.5" stop-color="#7dd3fc"/>
+			<stop offset="1" stop-color="#fbbf24"/>
 		</linearGradient>
-		<linearGradient id="liquid" x1="0" y1="0" x2="0" y2="1">
-			<stop offset="0" stop-color="#bef264"/>
-			<stop offset="0.25" stop-color="#a3e635"/>
-			<stop offset="1" stop-color="#4ade80"/>
+		<linearGradient id="cable" x1="0" y1="0" x2="1" y2="0">
+			<stop offset="0" stop-color="#38bdf8"/>
+			<stop offset="1" stop-color="#f59e0b"/>
+		</linearGradient>
+		<linearGradient id="guest-screen" x1="0" y1="0" x2="0" y2="1">
+			<stop offset="0" stop-color="#2a1d08"/>
+			<stop offset="1" stop-color="#3b2a0c"/>
 		</linearGradient>
 		<radialGradient id="wash">
-			<stop offset="0" stop-color="#a78bfa" stop-opacity="0.16"/>
-			<stop offset="1" stop-color="#a78bfa" stop-opacity="0"/>
+			<stop offset="0" stop-color="#38bdf8" stop-opacity="0.14"/>
+			<stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
 		</radialGradient>
-		<filter id="haze" x="-60%" y="-60%" width="220%" height="220%">
-			<feGaussianBlur stdDeviation="20"/>
-		</filter>
+		<radialGradient id="wash-warm">
+			<stop offset="0" stop-color="#f59e0b" stop-opacity="0.12"/>
+			<stop offset="1" stop-color="#f59e0b" stop-opacity="0"/>
+		</radialGradient>
 		<clipPath id="frame"><rect width="1200" height="320" rx="18"/></clipPath>
-		<clipPath id="flask-in"><path d="M966 104V156L916 236Q910 248 924 248H1036Q1050 248 1044 236L994 156V104Z"/></clipPath>
+		<path id="wire" d="M806 196C860 196 860 132 904 132S948 196 1002 196"/>
+		<path id="wire-back" d="M1002 196C948 196 948 132 904 132S860 196 806 196"/>
 	</defs>
 
 	<g clip-path="url(#frame)">
 		<rect data-bg="" width="1200" height="320" fill="url(#bg)"/>
 		<circle cx="70" cy="330" r="260" fill="url(#wash)"/>
+		<circle cx="1110" cy="40" r="220" fill="url(#wash-warm)"/>
 
 		<!-- Left: title, description, status chip -->
 		<!-- hero-text:start (system font; outline it for the final wordmark) -->
-		<text class="ui" x="56" y="128" font-size="60" font-weight="800" letter-spacing="-1" fill="url(#afterglow)">v86 Host Link</text>
+		<text class="ui" x="56" y="128" font-size="60" font-weight="800" letter-spacing="-1" fill="url(#wordmark)">v86 Host Link</text>
 		<!-- hero-text:end -->
-		<text class="ui" x="56" y="172" font-size="18" font-weight="500" fill="#e0e0e0">Guest tools, the other way round: a host link and its kit for any v86 machine</text>
-		<g class="ui" font-size="13" font-weight="600" fill="#b4bfce">
-			<rect id="chip-status" data-box="" x="56" y="200" width="134" height="28" rx="14" fill="#a3e635" fill-opacity="0.08" stroke="#a3e635" stroke-opacity="0.45"/>
-			<circle class="motion" cx="74" cy="214" r="4" fill="#a3e635">
+		<text class="ui" x="56" y="172" font-size="18" font-weight="500" fill="#e2e8f0">Guest tools, the other way round, for any v86 machine</text>
+		<g class="ui" font-size="13" font-weight="600" fill="#b8c4da">
+			<rect id="chip-status" data-box="" x="56" y="200" width="134" height="28" rx="14" fill="#38bdf8" fill-opacity="0.08" stroke="#38bdf8" stroke-opacity="0.45"/>
+			<circle class="motion" cx="74" cy="214" r="4" fill="#38bdf8">
 				<animate attributeName="opacity" dur="3s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines="0.45 0 0.55 1;0.45 0 0.55 1" values="1;0.35;1"/>
 			</circle>
-			<circle class="static" cx="74" cy="214" r="4" fill="#a3e635"/>
+			<circle class="static" cx="74" cy="214" r="4" fill="#38bdf8"/>
 			<text data-for="chip-status" x="86" y="219">experimental</text>
 		</g>
-		<text class="mono" x="56" y="266" font-size="12" fill="#8a96aa">Liminal HQ Labs</text>
+		<text class="mono" x="56" y="266" font-size="12" fill="#8a9bbb">Liminal HQ Labs</text>
 
-		<!-- Right: a flask bubbling on the bench -->
-		<rect x="860" y="257" width="300" height="2" fill="#b4bfce" opacity="0.35"/>
+		<!-- Right, first window: the page (GNOME-style header bar, centred title, one round close button) -->
+		<g>
+			<rect class="win" x="606" y="70" width="200" height="176" rx="12" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1.5"/>
+			<path class="bar" d="M606 82Q606 70 618 70H794Q806 70 806 82V102H606Z"/>
+			<text class="ui" x="706" y="91" font-size="11" font-weight="700" fill="#e2e8f0" text-anchor="middle">Page</text>
+			<circle cx="790" cy="86" r="7" fill="#2b3a63"/>
+			<path d="M787 83L793 89M793 83L787 89" stroke="#e2e8f0" stroke-width="1.5" stroke-linecap="round"/>
+			<rect x="620" y="114" width="172" height="78" rx="6" fill="#0d1630"/>
+			<g class="mono" font-size="10" fill="#9fb3d6">
+				<text x="630" y="132">Link</text>
+				<text x="630" y="150">Sound</text>
+				<text x="630" y="168">System</text>
+			</g>
+			<g fill="#38bdf8">
+				<rect x="690" y="124" width="88" height="8" rx="4" opacity="0.8"/>
+				<rect x="690" y="142" width="64" height="8" rx="4" opacity="0.55"/>
+				<rect x="690" y="160" width="76" height="8" rx="4" opacity="0.4"/>
+			</g>
+			<rect x="620" y="204" width="76" height="26" rx="13" fill="#38bdf8" fill-opacity="0.16" stroke="#38bdf8" stroke-opacity="0.6"/>
+			<text class="ui" x="658" y="221" font-size="11" font-weight="600" fill="#bae6fd" text-anchor="middle">Copy</text>
+			<rect x="704" y="204" width="88" height="26" rx="13" fill="#1d2a4a"/>
+			<text class="ui" x="748" y="221" font-size="11" font-weight="600" fill="#cbd5e1" text-anchor="middle">Insert CD</text>
+		</g>
+
+		<!-- Right, second window: the guest PC -->
+		<g>
+			<rect class="win" x="1002" y="70" width="160" height="176" rx="12" stroke="#f59e0b" stroke-opacity="0.55" stroke-width="1.5"/>
+			<path class="bar" d="M1002 82Q1002 70 1014 70H1150Q1162 70 1162 82V102H1002Z"/>
+			<text class="ui" x="1082" y="91" font-size="11" font-weight="700" fill="#e2e8f0" text-anchor="middle">Guest</text>
+			<circle cx="1146" cy="86" r="7" fill="#2b3a63"/>
+			<path d="M1143 83L1149 89M1149 83L1143 89" stroke="#e2e8f0" stroke-width="1.5" stroke-linecap="round"/>
+			<rect x="1014" y="114" width="136" height="104" rx="4" fill="url(#guest-screen)"/>
+			<rect x="1028" y="128" width="64" height="44" rx="2" fill="#f59e0b" fill-opacity="0.18" stroke="#fbbf24" stroke-opacity="0.6"/>
+			<rect x="1028" y="128" width="64" height="9" fill="#f59e0b" fill-opacity="0.5"/>
+			<rect x="1014" y="204" width="136" height="14" fill="#1b1306"/>
+			<rect x="1018" y="207" width="24" height="8" rx="2" fill="#fbbf24" opacity="0.7"/>
+			<circle cx="1130" cy="211" r="4" fill="#34d399"/>
+			<circle class="motion" cx="1130" cy="211" r="4" fill="#34d399" opacity="0.6">
+				<animate attributeName="r" dur="2s" repeatCount="indefinite" values="4;8;4"/>
+				<animate attributeName="opacity" dur="2s" repeatCount="indefinite" values="0.6;0;0.6"/>
+			</circle>
+			<text class="mono" x="1082" y="236" font-size="9" fill="#fcd34d" text-anchor="middle">COM1</text>
+		</g>
+
+		<!-- The cable and the packets on it -->
+		<use href="#wire" fill="none" stroke="url(#cable)" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
+		<use href="#wire" fill="none" stroke="#ffffff" stroke-width="1" stroke-dasharray="2 10" opacity="0.35"/>
+		<circle cx="806" cy="196" r="6" fill="#38bdf8"/>
+		<circle cx="1002" cy="196" r="6" fill="#f59e0b"/>
+		<!-- Packets: a page message out (sky), two guest messages back (amber), each hidden at the loop point -->
 		<g class="motion">
-			<ellipse cx="980" cy="212" rx="90" ry="56" fill="#4ade80" opacity="0.2" filter="url(#haze)">
-				<animate attributeName="opacity" dur="4.5s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines="0.45 0 0.55 1;0.45 0 0.55 1" values="0.16;0.32;0.16"/>
-			</ellipse>
-		</g>
-		<ellipse class="static" cx="980" cy="212" rx="90" ry="56" fill="#4ade80" opacity="0.24" filter="url(#haze)"/>
-		<g clip-path="url(#flask-in)">
-			<path fill="url(#liquid)" d="M900 200H1060V260H900Z"/>
-			<g class="motion" fill="#ecfccb">
-				<circle cx="962" cy="244" r="3" opacity="0">
-					<animate attributeName="cy" dur="3s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.05;0.7;1" keySplines="0 0 1 1;0.5 0 0.8 1;0 0 1 1" values="244;244;204;204"/>
-					<animate attributeName="opacity" dur="3s" repeatCount="indefinite" keyTimes="0;0.05;0.15;0.6;0.7;1" values="0;0;0.85;0.85;0;0"/>
-				</circle>
-				<circle cx="990" cy="244" r="4" opacity="0">
-					<animate attributeName="cy" dur="4.5s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.3;0.9;1" keySplines="0 0 1 1;0.5 0 0.8 1;0 0 1 1" values="244;244;204;204"/>
-					<animate attributeName="opacity" dur="4.5s" repeatCount="indefinite" keyTimes="0;0.3;0.4;0.8;0.9;1" values="0;0;0.8;0.8;0;0"/>
-				</circle>
-				<circle cx="1010" cy="242" r="2.5" opacity="0">
-					<animate attributeName="cy" dur="3s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.4;0.95;1" keySplines="0 0 1 1;0.5 0 0.8 1;0 0 1 1" values="242;242;205;205"/>
-					<animate attributeName="opacity" dur="3s" repeatCount="indefinite" keyTimes="0;0.4;0.5;0.85;0.95;1" values="0;0;0.85;0.85;0;0"/>
-				</circle>
+			<g opacity="0">
+				<rect x="-12" y="-8" width="24" height="16" rx="4" fill="#e0f2fe"/>
+				<path d="M-7 -2H7M-7 2H3" stroke="#0369a1" stroke-width="1.6" stroke-linecap="round"/>
+				<animateMotion dur="6s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.05;0.4;1"><mpath href="#wire"/></animateMotion>
+				<animate attributeName="opacity" dur="6s" repeatCount="indefinite" keyTimes="0;0.05;0.08;0.37;0.4;1" values="0;0;1;1;0;0"/>
 			</g>
-			<g class="static" fill="#ecfccb" opacity="0.8">
-				<circle cx="962" cy="226" r="3"/>
-				<circle cx="990" cy="214" r="4"/>
-				<circle cx="1010" cy="236" r="2.5"/>
+			<g opacity="0">
+				<rect x="-12" y="-8" width="24" height="16" rx="4" fill="#fef3c7"/>
+				<path d="M-7 -2H7M-7 2H3" stroke="#b45309" stroke-width="1.6" stroke-linecap="round"/>
+				<animateMotion dur="6s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.35;0.7;1"><mpath href="#wire-back"/></animateMotion>
+				<animate attributeName="opacity" dur="6s" repeatCount="indefinite" keyTimes="0;0.35;0.38;0.67;0.7;1" values="0;0;1;1;0;0"/>
+			</g>
+			<g opacity="0">
+				<rect x="-12" y="-8" width="24" height="16" rx="4" fill="#fde68a"/>
+				<path d="M-7 -2H7M-7 2H3" stroke="#92400e" stroke-width="1.6" stroke-linecap="round"/>
+				<animateMotion dur="6s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.62;0.95;1"><mpath href="#wire-back"/></animateMotion>
+				<animate attributeName="opacity" dur="6s" repeatCount="indefinite" keyTimes="0;0.62;0.65;0.92;0.95;1" values="0;0;1;1;0;0"/>
 			</g>
 		</g>
-		<path d="M966 104V156L916 236Q910 248 924 248H1036Q1050 248 1044 236L994 156V104" fill="#ffffff" fill-opacity="0.05" stroke="#e0e0e0" stroke-opacity="0.65" stroke-width="2.5" stroke-linejoin="round"/>
-		<rect x="959" y="95" width="42" height="10" rx="4" fill="#161a26" stroke="#e0e0e0" stroke-opacity="0.65" stroke-width="2.5"/>
-		<path d="M936 222L970 168" stroke="#ffffff" stroke-opacity="0.22" stroke-width="5" stroke-linecap="round"/>
+		<g class="static">
+			<rect x="841" y="150" width="24" height="16" rx="4" fill="#e0f2fe"/>
+			<path d="M846 156H860M846 160H856" stroke="#0369a1" stroke-width="1.6" stroke-linecap="round"/>
+			<rect x="943" y="150" width="24" height="16" rx="4" fill="#fef3c7"/>
+			<path d="M948 156H962M948 160H958" stroke="#b45309" stroke-width="1.6" stroke-linecap="round"/>
+		</g>
 	</g>
 	<rect class="edge" x="0.5" y="0.5" width="1199" height="319" rx="18"/>
 </svg>
