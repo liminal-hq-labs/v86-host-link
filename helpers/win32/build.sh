@@ -23,6 +23,14 @@ if [ -n "$(git status --porcelain)" ]; then build=$((build | 0x80000000)); fi
 export HOSTLINK_BUILD_ID
 HOSTLINK_BUILD_ID="$(printf '%08x' "$build")"
 target="${CARGO_TARGET_DIR:-$PWD/target}"
+# Link with the toolchain's own LLD (rust-lld, called as lld-link) so every machine links alike (CI-21): a distribution's lld-link can be too old
+# for the `/export:NAME,EXPORTAS,NAME` form rustc writes for a DLL's exports (Ubuntu 24.04's is). HOSTLINK_LLD=system keeps the lld-link on PATH.
+if [ "${HOSTLINK_LLD:-toolchain}" = toolchain ]; then
+	lld_dir="$target/toolchain-lld"
+	mkdir -p "$lld_dir"
+	ln -sf "$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin/rust-lld" "$lld_dir/lld-link"
+	export PATH="$lld_dir:$PATH"
+fi
 
 # The budgets, in bytes. HOSTLINK.EXE: see docs/decisions.md WIN-2.
 BUDGET_HOSTLINK=34816
