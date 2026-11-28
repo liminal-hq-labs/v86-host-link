@@ -20,16 +20,20 @@ Quill keeps the source of truth for nothing listed here once Quill vendors this 
 | `docs/host-link.md` | `SPEC.md` (rewritten as this repository's specification; the copy as it was is `docs/from-quill/host-link.md`) |
 | `docs/plans/host-integration.md`, `docs/plans/host-link-guests.md`, `docs/plans/host-link-kit.md`, `docs/plans/modules.md` | `docs/from-quill/` (reference only: Quill's plans, never edited here) |
 | `tests/host-link/gen_vectors.py`, `tests/host-link/vectors/` | `vectors/gen_vectors.py`, `vectors/data/` |
-| `crates/quill-hostlink/` | `crates/host-link-wire/` |
-| `crates/quill-hostlink-guest/` | `crates/host-link-guest/` |
+| `crates/quill-hostlink/` | `crates/host-link-wire/` (the crate renamed `host-link-wire`) |
+| `crates/quill-hostlink-guest/` | `crates/host-link-guest/` (renamed `host-link-guest`) |
 | `site/try-reactos/packages/host-link/` | `page/` |
 | `site/try-reactos/lib/host-link.js` | `page/dist/host-link.js` |
-| `win9x/hostlink/` | `helpers/win32/hostlink/` |
-| `win9x/win9x.json`, `win9x/.cargo/`, `win9x/rustfmt.toml`, `win9x/build.sh`, `win9x/Cargo.toml` | `helpers/win32/` (the build, cut down to the helpers) |
+| `win9x/hostlink/` | `helpers/win32/hostlink/` (the package renamed `hostlink-exe`; the programs are still `hostlink.exe` and `hlclip.exe`) |
+| `win9x/win9x.json`, `win9x/.cargo/`, `win9x/rustfmt.toml`, `win9x/build.sh`, `win9x/Cargo.toml` | `helpers/win32/` (the build, cut down to the helpers; its own Cargo workspace with a new lockfile, the same `.gitignore`) |
 | `win9x/tools/hostlink-imports.allow`, `check-imports.sh`, `scan-pentium.sh` (at `f2441e1`); `check-dll.sh`, `pe-digest.py`, `wine-modules.sh` (at `51c7843`) | `helpers/win32/tools/` |
-| `win9x/quill-w32rt/` (at `51c7843`) | `helpers/win32/w32rt/` (a pinned copy, refreshed only from Quill by hand with this file updated) |
+| `win9x/quill-w32rt/` (at `51c7843`) | `helpers/win32/w32rt/` (a pinned copy, package name `quill-w32rt` kept; outside the workspace until `hostlink-modabi` replaces its optional `quill-modabi` dependency; refreshed only from Quill by hand with this file updated) |
 | `site/try-reactos/host-link.js`, `site/try-reactos/harness/check-host-link.ts`, `host-link-boot.ts`, `host-link-disk.sh`, `host-link-nohelper-state.ts` | `harness/from-quill/` (Quill's page glue and end-to-end checks, kept as the reference the demo page and the harness here are built from) |
 | `rust-toolchain.toml` | `rust-toolchain.toml` |
+
+## The same bytes
+
+`HOSTLINK.EXE` built here is not byte-identical to Quill's, and cannot be: Cargo hashes the absolute path and the name of each path-dependent crate into its symbols, which changes the order of functions and constants. The check that holds is the overlay: this repository's helper sources copied over Quill's tree at `f2441e1`, built in Quill's own folder, give Quill's normalised digest exactly (`5e3767cf…`, 22,016 bytes; only six comment lines differ). Built here, the helper is the same 22,016 bytes with the same 5,447 instructions in another order (digest `ca3903ed…` after the crate renames). The proof script is in this repository's history (`scripts/prove-quill-digest.sh`, commit `0ee3a6b`). Recorded as CI-4.
 
 ## Licences
 
