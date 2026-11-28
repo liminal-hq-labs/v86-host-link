@@ -1,21 +1,82 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  The Host Link Kit's icon master: a teal plug and a copper plug on one cable, on the Patch cable palette (D6).
+  The Host Link Kit's icon master, made over in the Liminal HQ app-icon finish: the same teal plug (page side) and copper plug (guest side) on one
+  cable, on the Patch cable palette (D6), drawn on a 1024 grid for 48 px and up. The 16, 24 and 32 px images are hand-tuned pixel frames
+  (svg/host-link-kit-16.svg and the rest), not this drawing scaled down.
 
   (c) Copyright 2026 Liminal HQ, Scott Morris
   SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-	<rect width="32" height="32" rx="4" fill="#0b1615"/>
-	<!-- the cable, looping under both plugs -->
-	<path d="M5.5 17 V24 H16" fill="none" stroke="#3fd9b4" stroke-width="2.5" stroke-linejoin="round"/>
-	<path d="M16 24 H26.5 V17" fill="none" stroke="#e9a066" stroke-width="2.5" stroke-linejoin="round"/>
-	<!-- the teal plug: body and two prongs, pointing right -->
-	<rect x="2" y="6" width="9" height="12" rx="1.5" fill="#3fd9b4"/>
-	<rect x="11" y="8" width="5.5" height="3" fill="#3fd9b4"/>
-	<rect x="11" y="13" width="5.5" height="3" fill="#3fd9b4"/>
-	<!-- the copper plug: body and two prongs, pointing left -->
-	<rect x="21" y="6" width="9" height="12" rx="1.5" fill="#e9a066"/>
-	<rect x="15.5" y="8" width="5.5" height="3" fill="#e9a066"/>
-	<rect x="15.5" y="13" width="5.5" height="3" fill="#e9a066"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img">
+	<title>Host Link Kit</title>
+	<defs>
+		<!-- the tile: the family's three-stop diagonal ground, in the kit's teal-tinted near-black -->
+		<linearGradient id="hl-bg" x1="160" y1="96" x2="864" y2="928" gradientUnits="userSpaceOnUse">
+			<stop offset="0" stop-color="#0e1a1c"/>
+			<stop offset=".55" stop-color="#0a1112"/>
+			<stop offset="1" stop-color="#07090b"/>
+		</linearGradient>
+		<radialGradient id="hl-bloom" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(384 300) scale(820)">
+			<stop offset="0" stop-color="#fff" stop-opacity=".04"/>
+			<stop offset=".55" stop-color="#fff" stop-opacity=".012"/>
+			<stop offset="1" stop-color="#fff" stop-opacity="0"/>
+		</radialGradient>
+		<!-- the soft light behind the glyph, gathered on the join -->
+		<radialGradient id="hl-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(512 440) scale(300 230)">
+			<stop offset="0" stop-color="#8ff0d8" stop-opacity=".22"/>
+			<stop offset=".5" stop-color="#3fd9b4" stop-opacity=".08"/>
+			<stop offset="1" stop-color="#3fd9b4" stop-opacity="0"/>
+		</radialGradient>
+		<filter id="hl-soft" x="-40%" y="-40%" width="180%" height="180%" color-interpolation-filters="sRGB">
+			<feGaussianBlur stdDeviation="36"/>
+		</filter>
+		<!-- each plug's fill: dark at the lower left to light at the upper right, as the family's glyphs run -->
+		<linearGradient id="hl-teal" x1="144" y1="620" x2="512" y2="294" gradientUnits="userSpaceOnUse">
+			<stop offset="0" stop-color="#1f8a72"/>
+			<stop offset=".5" stop-color="#3fd9b4"/>
+			<stop offset="1" stop-color="#8ff0d8"/>
+		</linearGradient>
+		<linearGradient id="hl-copper" x1="512" y1="620" x2="880" y2="294" gradientUnits="userSpaceOnUse">
+			<stop offset="0" stop-color="#a8642f"/>
+			<stop offset=".5" stop-color="#e9a066"/>
+			<stop offset="1" stop-color="#f6c79a"/>
+		</linearGradient>
+		<!-- the cable: teal to the middle, copper from it -->
+		<linearGradient id="hl-cable" x1="220" y1="0" x2="804" y2="0" gradientUnits="userSpaceOnUse">
+			<stop offset="0" stop-color="#2cb898"/>
+			<stop offset=".5" stop-color="#3fd9b4"/>
+			<stop offset=".5" stop-color="#e9a066"/>
+			<stop offset="1" stop-color="#cf8a52"/>
+		</linearGradient>
+		<!-- the gentle highlight edge: the top of each face, fading out downwards -->
+		<linearGradient id="hl-edge" x1="0" y1="0" x2="0" y2="1">
+			<stop offset="0" stop-color="#fff" stop-opacity=".34"/>
+			<stop offset=".12" stop-color="#fff" stop-opacity="0"/>
+		</linearGradient>
+	</defs>
+
+	<!-- tile -->
+	<rect width="1024" height="1024" rx="224" fill="url(#hl-bg)"/>
+	<rect width="1024" height="1024" rx="224" fill="url(#hl-bloom)"/>
+	<rect x="3" y="3" width="1018" height="1018" rx="221" fill="none" stroke="#fff" stroke-opacity=".06" stroke-width="4"/>
+	<ellipse cx="512" cy="450" rx="300" ry="210" fill="url(#hl-glow)" filter="url(#hl-soft)"/>
+
+	<!-- the cable, under both plugs: down from each boot, along the bottom, meeting in the middle -->
+	<path d="M248 600 V646 Q248 702 304 702 H720 Q776 702 776 646 V600" fill="none" stroke="url(#hl-cable)" stroke-width="56" stroke-linecap="round"/>
+
+	<!-- the teal plug, page side: boot, body and two prongs pointing right -->
+	<rect x="204" y="560" width="88" height="62" rx="18" fill="#1f8a72"/>
+	<rect x="144" y="294" width="208" height="288" rx="40" fill="url(#hl-teal)"/>
+	<path d="M344 342 H500 Q512 342 512 354 V402 Q512 414 500 414 H344 Z M344 462 H500 Q512 462 512 474 V522 Q512 534 500 534 H344 Z" fill="url(#hl-teal)"/>
+	<rect x="144" y="294" width="208" height="288" rx="40" fill="url(#hl-edge)"/>
+
+	<!-- the copper plug, guest side: boot, body and two prongs pointing left -->
+	<rect x="732" y="560" width="88" height="62" rx="18" fill="#a8642f"/>
+	<rect x="672" y="294" width="208" height="288" rx="40" fill="url(#hl-copper)"/>
+	<path d="M680 342 H524 Q512 342 512 354 V402 Q512 414 524 414 H680 Z M680 462 H524 Q512 462 512 474 V522 Q512 534 524 534 H680 Z" fill="url(#hl-copper)"/>
+	<rect x="672" y="294" width="208" height="288" rx="40" fill="url(#hl-edge)"/>
+
+	<!-- connected: the prongs meet, and the join is lit -->
+	<rect x="506" y="350" width="12" height="56" rx="6" fill="#d9fff4"/>
+	<rect x="506" y="470" width="12" height="56" rx="6" fill="#d9fff4"/>
 </svg>
