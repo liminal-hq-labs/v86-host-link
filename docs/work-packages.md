@@ -18,9 +18,9 @@ Each package has one builder, a topic branch in a worktree under `~/source/workt
 | — | WP-SIZE-1 | Bring `HOSTLINK.EXE` back toward 26 KiB (the loader and broker cost 9.7 KB) | here | WP-KIT-6 | Later, optional |
 | 5 | WP-KIT-6 | The tray icon and the sound card window: `HLTRAY.EXE` | here | WP-KIT-4 | Done |
 | 6 | WP-KIT-7a | The Windows setup (Liminal Installer) and the Host Link Kit CD, first cut with the helper alone; later packages enable their components | here | WP-DEMO-1 | Done |
-| 6 | WP-KIT-7 | The setup and the CD with every component, the Startup shortcut once Liminal Installer has the place | here | WP-KIT-4 to WP-KIT-6, INS-30 | |
-| 7 | WP-VEND-1 | Vendor the built kit into the Quill Remix | Quill | WP-KIT-6 | Running: two stacked Quill pull requests from `776f072` |
-| 7 | WP-FIX-1 | Modules hear the page's `hello` (so `HLAUDIO.DLL` re-sends `devices` and `mixer`), more module slots, the broker's patience with a busy tool | here | WP-KIT-6 | Next |
+| 6 | WP-KIT-7 | The setup and the CD with every component, the Startup shortcut once Liminal Installer has the place | here | WP-KIT-4 to WP-KIT-6, INS-30 | Every component is on the disc; the Startup shortcut, an Uninstall item and running `/quit` before uninstalling wait for Liminal Installer (INS-30 and its follow-ups) |
+| 7 | WP-VEND-1 | Vendor the built kit into the Quill Remix | Quill | WP-KIT-6 | Done: Quill pull requests 228 and 229, open against Quill's `main`, vendoring `f2fd791` |
+| 7 | WP-FIX-1 | Modules hear the page's `hello` (so `HLAUDIO.DLL` re-sends `devices` and `mixer`), more module slots, the broker's patience with a busy tool | here | WP-KIT-6 | Done (pull request 1) |
 | 8 | WP-KIT-8 | The Linux kit: `hostlinkd`'s channels and `install.sh` | here | WP-HLG-3 | Later |
 | 8 | WP-KIT-9 | Pointer feedback for Follow | here | WP-KIT-3 and Quill's WP-PTR-4 | Later |
 

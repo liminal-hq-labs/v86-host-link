@@ -12,7 +12,7 @@ Guest tools, the other way round: a host link and its kit for any v86 machine.
 
 VMware Tools and VirtualBox Guest Additions join a guest to its hypervisor. The host link does the same from the browser's side: a web page running a [v86](https://github.com/copy/v86) machine and a small helper inside the guest share the clipboard (text, formatted text and pictures), and with the **Host Link Kit** files, the clock, the screen's size, the sound card's state and volume, power and system information. It needs nothing but the guest's first serial port.
 
-> **Status:** experimental, local only (no releases). The clipboard works end to end with ReactOS 0.4.16 in the Quill web demo, where it was built; the kit's channels, its tray tool and its setup disc are being built here.
+> **Status:** experimental, no releases. With ReactOS 0.4.16 in v86, the clipboard, the sound card's state and volume, a test sound, system information, the helper's log and Shut down the PC work end to end, from a Host Link Kit CD whose setup installs the helper, its modules and a tray tool; Windows 95 to XP, Linux and Windows 3.x guests are not done yet.
 
 ## What it's for
 

@@ -1,6 +1,6 @@
 # Provenance
 
-The host link was built in Quill (`liminal-hq-labs/quill`) for the ReactOS web demo and moved here on 2026-11-28 (SITE-129: the owner made `v86-host-link` its own repository). The files below were copied from Quill commits, unchanged in the first commit that holds them, and adapted to this repository's layout afterwards. The SHA-256 of every source file, under its Quill path and at its Quill commit, is in `provenance/quill-<commit>.sha256`, so a copy can always be compared with its origin (`git -C <quill> show <commit>:<path> | sha256sum`).
+The host link was built in Quill (`liminal-hq-labs/quill`) for the ReactOS web demo and moved here, to [liminal-hq-labs/v86-host-link](https://github.com/liminal-hq-labs/v86-host-link), on 2026-11-28 (SITE-129: the owner made `v86-host-link` its own repository). The files below were copied from Quill commits, unchanged in the first commit that holds them, and adapted to this repository's layout afterwards. The SHA-256 of every source file, under its Quill path and at its Quill commit, is in `provenance/quill-<commit>.sha256`, so a copy can always be compared with its origin (`git -C <quill> show <commit>:<path> | sha256sum`).
 
 Quill keeps the source of truth for nothing listed here once Quill vendors this repository's built files back (see [docs/migration-from-quill.md](docs/migration-from-quill.md)). Until then, a fix made in Quill to one of these paths is brought here by hand and noted in [docs/progress.md](docs/progress.md).
 

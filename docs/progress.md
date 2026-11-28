@@ -8,6 +8,17 @@ Newest first. Each entry says what is done, where its evidence is (`~/Documents/
 - **Not verified.** The icons in a booted ReactOS or Windows 9x guest; `make e2e-tray` finds the icon by its pixels, so it needs re-running in Chromium and Firefox.
 - **Next.** Whatever the owner picks; icon resources on the executables need a resource compiler (WIN-21).
 
+## 2026-11-28 — Modules hear the page, and Quill vendors the kit
+
+- **Done.** Pull request 2: the Win32 helpers link with the toolchain's own LLD (CI-21), and all 20 CI jobs pass on GitHub's runners, Wine included. Pull request 1 (WP-FIX-1): modules hear the page's `hello` through an optional `link` entry in the module contract, so `HLAUDIO.DLL` re-sends `devices` and `mixer`; the broker keeps the card's last state for tools that subscribe late, and the tray fills its window from it; six module slots; a subscriber is dropped only after three timeouts. `HOSTLINK.EXE` is 34,816 bytes, exactly its budget. Quill pull requests 228 and 229 vendor `f2fd791` from GitHub and pass their level 4 checks in Chromium and Firefox.
+- **Next.** Quill merges and the demo's rebuild ([What the Quill demo's rebuild must do](migration-from-quill.md#what-the-quill-demos-rebuild-must-do)); then WP-SIZE-1, the Liminal Installer's `startup` place for WP-KIT-7, and the Linux kit.
+
+## 2026-11-28 — On GitHub
+
+- **Done.** The owner published the repository at [liminal-hq-labs/v86-host-link](https://github.com/liminal-hq-labs/v86-host-link) (public, merge commits only, branches deleted on merge, labels including `kit`, `guest`, `page`, `audio`, `win32` and `vectors`); `main` at `cf26b48` was the one direct push. From here every change is a pull request. WP-VEND-1 opened Quill pull requests 228 (the vendored page module, helper, modules, tray and kit CD, with hashes and a fetch script) and 229 (Quill's `kit-link.js`: the PC sound line, the badge button, Keep in step, the test sound, the *System* and *Log* rows, the switches, Shut down the PC and Insert the Host Link Kit CD), both against Quill's `main`, vendoring `776f072`.
+- **CI.** The first hosted run passed 16 of 20 jobs; the Win32 builds failed on Ubuntu's older `lld-link` and shellcheck flagged one line (pull request 2, CI-21).
+- **Next.** WP-FIX-1 (pull request 1), then refresh Quill's vendored files from the merged `main`.
+
 ## 2026-11-28 — Phase 5: the tray tool, power, system and log
 
 - **Done.** WP-KIT-6: `HLTRAY.EXE` (15,872 bytes of 16 KiB), a broker client with four icon states drawn from `helpers/win32/tray/art/hltray.svg`, the tooltip, its menu and the Sound card window with Play a test sound; `audio watch` (HL-30) tells the page when to send `audio stats`; Wine 31 of 31, ReactOS in v86 29 of 29 in Chromium and in Firefox (the icon found in the taskbar, `audio stats` only while the window is open, the tone counted, the microphone dot). WP-KIT-5: `HLSYS.DLL`, `HLPOWER.DLL` and `HLLOG.DLL` (one channel per module, GUEST-4), the *System* and *Log* rows asked only while the panel is open, a switch per channel group, Shut down the PC (the ACPI write 5.5 to 6.7 s after the click), and `HOSTLINK.EXE /quit` (34,304 bytes), after which the kit's uninstall succeeds. The kit disc carries every component: 258,048 bytes. `make validate` is green on `main` at `776f072`. Evidence: `phase-5-tray/`, `phase-3-sys/`.
