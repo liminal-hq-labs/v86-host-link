@@ -16,7 +16,7 @@ required = true
 files    = [{ from = "dist/{target}/HOSTLINK.EXE", to = "{install}/" }]
 shortcut = [{ name = "Host Link", target = "{install}/HOSTLINK.EXE", in = "start_menu" }]
 
-# The next three components join when their packages are built: put their files in dist/windows-x86/ and remove the leading "# ".
+# The next two components join when their packages are built: put their files in dist/windows-x86/ and remove the leading "# ".
 #
 # [[component]]
 # id    = "audio"
@@ -27,9 +27,19 @@ shortcut = [{ name = "Host Link", target = "{install}/HOSTLINK.EXE", in = "start
 # id    = "sys"
 # name  = "System information, power and log"
 # files = [{ from = "dist/{target}/HLSYS.DLL", to = "{install}/" }]
+
+# Tray icon and sound card tool: HLTRAY.EXE, a client of the helper that puts the link in the notification area and opens the Sound card window.
 #
-# [[component]]
-# id       = "tray"
-# name     = "Tray icon and sound card tool"
-# files    = [{ from = "dist/{target}/HLTRAY.EXE", to = "{install}/" }]
-# shortcut = [{ name = "Sound card", target = "{install}/HLTRAY.EXE", in = "start_menu" }]
+# The pinned `liminst` makes a shortcut with no arguments, so both Start menu items start `HLTRAY.EXE` bare: a copy that finds another one
+# running hands over to it and opens its Sound card window, so "Sound card" works whenever the tray is up (and starts it when it is not,
+# with no window). When shortcuts can carry arguments (see the Uninstall note above), give them `/status` and `/sound`, and add
+#   { name = "Host Link Tray", target = "{install}/HLTRAY.EXE", in = "startup" },
+# beside the helper's Startup line.
+[[component]]
+id       = "tray"
+name     = "Tray icon and sound card tool"
+files    = [{ from = "dist/{target}/HLTRAY.EXE", to = "{install}/" }]
+shortcut = [
+	{ name = "Host Link status", target = "{install}/HLTRAY.EXE", in = "start_menu" },
+	{ name = "Sound card", target = "{install}/HLTRAY.EXE", in = "start_menu" },
+]

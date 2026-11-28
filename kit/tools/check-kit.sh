@@ -16,6 +16,7 @@ fail() { echo "check-kit: $*" >&2; exit 1; }
 liminst="$(bash "$here/tools/fetch-liminst.sh" | sed -n 's/^liminst: *\([^ ]*\) .*/\1/p')"
 "$liminst" check -C "$here/win32" >/dev/null || fail "the setup project does not check"
 "$liminst" lpk list "$dist/stage/WIN32/SETUP.LPK" | grep -q 'HOSTLINK.EXE' || fail "SETUP.LPK does not hold HOSTLINK.EXE"
+"$liminst" lpk list "$dist/stage/WIN32/SETUP.LPK" | grep -q 'HLTRAY.EXE' || fail "SETUP.LPK does not hold HLTRAY.EXE (the tray component)"
 
 iso="$dist/hostlink-kit.iso"
 [ "$(wc -c <"$iso")" -lt "$limit" ] || fail "the ISO is not under $limit bytes"

@@ -68,9 +68,10 @@ const install = async (prefix: string) => {
 	await press([KEY.enter]);
 	await settle(3000, 20000);
 };
-// Win, Programs, the third group (Liminal Host Link Kit), and its first item.
+// Win, Programs, the third group (Liminal Host Link Kit), and the Host Link item: the second one, after "Host Link status" (the tray component's shortcuts are
+// made first, and ReactOS lists the folder in the order the files were made).
 const startMenu = async (name: string, open: boolean) => {
-	const keys = open ? [KEY.win, KEY.down, KEY.right, KEY.down, KEY.down, KEY.right] : [KEY.win, KEY.down, KEY.right, KEY.down, KEY.down];
+	const keys = open ? [KEY.win, KEY.down, KEY.right, KEY.down, KEY.down, KEY.right, KEY.down] : [KEY.win, KEY.down, KEY.right, KEY.down, KEY.down];
 	for (const key of keys) {
 		await press([key]);
 		await sleep(1500);
