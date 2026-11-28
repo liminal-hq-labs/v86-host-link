@@ -5,7 +5,7 @@
 // (c) Copyright 2026 Liminal HQ, Scott Morris
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-import { hasChannel, hasFeature, hostFields, parseCaps, parseDevices, parseMixer, parsePlayed, playFields, setFields } from "/page/host-link.js";
+import { hasChannel, hasFeature, hostFields, parseCaps, parseDevices, parseMixer, parsePlayed, parseWatch, playFields, setFields, statsFields } from "/page/host-link.js";
 import { badgeVisible, codecWrite, count, createStep, describeCard, describePc, hostOutput, mixerMessage, playTracker, sliderMoved, speakerVolume, switchedOff, switchedOn, unmuteRequest } from "./rules.js";
 
 // Every visible string of the audio glue is here.
@@ -75,7 +75,17 @@ const kit = {
 	sink: null,
 	lastSink: 0,
 	sent: {},
+	// HL-30: the guest's sound card window (HLTRAY.EXE) says it is open with `audio watch`; the page then sends `audio stats`.
+	watch: { open: false, openedAt: 0, lastStats: 0 },
+	// Test only: what `audio host` says the microphone is, in place of `unavailable` (the demo has no microphone); the harness sets it.
+	micTest: null,
 };
+
+// ---- the guest's sound card window (HL-30) ----
+
+/** How long after its last `open` the page believes the window is still open, and the least time between two `audio stats`. */
+const WATCH_HOLD_MS = 15000;
+const STATS_EVERY_MS = 500;
 
 // ---- the card ----
 
@@ -146,6 +156,15 @@ export function onMessage(m) {
 		if (!mixer) return;
 		kit.pc.mixer = mixer;
 		applyStep(mixerMessage(kit.step, mixer, performance.now()));
+	} else if (m.op === "watch") {
+		const state = parseWatch(m);
+		if (state === null) return;
+		const now = performance.now();
+		kit.watch.open = state === "open";
+		if (kit.watch.open) kit.watch.openedAt = now;
+		// Every `watch` asks for the page's `audio host`; a window that has just opened gets its first `audio stats` at once.
+		kit.lastHost = null;
+		if (kit.watch.open) kit.watch.lastStats = 0;
 	} else if (m.op === "played") {
 		const played = parsePlayed(m);
 		if (played && kit.test && played.sound === "test") {
@@ -284,11 +303,21 @@ export function render() {
 	watchTest(now);
 	// audio host: the page's output, microphone and volume, sent when they change (this demo has no microphone).
 	if (helper) {
-		const host = { output: hostOutput(kit.context ? kit.context.state : "closed", kit.prefs.muted), mic: "unavailable", volume: kit.prefs.volume };
+		const host = { output: hostOutput(kit.context ? kit.context.state : "closed", kit.prefs.muted), mic: kit.micTest || "unavailable", volume: kit.prefs.volume };
 		const text = JSON.stringify(host);
 		if (text !== kit.lastHost) {
 			kit.lastHost = text;
 			send("host", hostFields(host));
 		}
 	} else kit.lastHost = null;
+	sendStats(now, stats);
+}
+
+/** `audio stats`, at most twice a second and only while the guest's sound card window is open (HL-30); it stops 15 s after the last `open`. */
+function sendStats(now, stats) {
+	const watch = kit.watch;
+	if (watch.open && now - watch.openedAt > WATCH_HOLD_MS) watch.open = false;
+	if (!watch.open || !peer() || now - watch.lastStats < STATS_EVERY_MS || !stats.counters) return;
+	watch.lastStats = now;
+	send("stats", statsFields({ frames: stats.counters.dmaFrames, underruns: kit.sink ? kit.sink.underrunEvents : 0, rate: stats.guestRate }));
 }
