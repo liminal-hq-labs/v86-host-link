@@ -3,7 +3,7 @@
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
-.PHONY: validate fmt clippy test vectors sessions page kit-rules win32 win32-images wine-modules headers lint-docker markdown shell actionlint conformance conformance-core conformance-wine demo e2e e2e-audio kit kit-e2e
+.PHONY: validate fmt clippy test vectors sessions page kit-rules win32 win32-images wine-modules headers lint-docker markdown shell actionlint conformance conformance-core conformance-wine demo e2e e2e-audio e2e-tray wine-tray tray-icons kit kit-e2e
 
 validate: fmt clippy test vectors sessions page kit-rules win32 headers
 	@echo "validate: ok"
@@ -59,12 +59,23 @@ win32-images:
 	cd helpers/win32 && bash tools/check-imports.sh dist/test/HLAUDIOP.DLL mods/hlaudio/probe-imports.allow && bash tools/scan-pentium.sh dist/test/HLAUDIOP.DLL
 	cd helpers/win32 && for name in HLTEST HLTESTC HLTESTR HLTESTB HLTESTM; do bash tools/check-imports.sh dist/test/$$name.DLL mods/hltest/imports.allow && bash tools/scan-pentium.sh dist/test/$$name.DLL || exit 1; done
 	cd helpers/win32 && bash tools/check-imports.sh dist/test/HLBRK.EXE mods/hlbrk/imports.allow && bash tools/scan-pentium.sh dist/test/HLBRK.EXE
+	cd helpers/win32 && bash tools/check-imports.sh dist/HLTRAY.EXE tray/imports.allow && bash tools/scan-pentium.sh dist/HLTRAY.EXE
+	cd helpers/win32 && bash tools/check-imports.sh dist/test/HLTRAYT.EXE tray/test-imports.allow && bash tools/scan-pentium.sh dist/test/HLTRAYT.EXE
 	cd helpers/win32 && bash tools/check-imports.sh dist/test/HOSTLINKW.EXE && bash tools/scan-pentium.sh dist/test/HOSTLINKW.EXE
 
 # The loader and the broker under Wine: 200 load-and-free cycles, refused modules, the module's hello and routing, HLAUDIO.DLL on a winmm with no
 # hardware, subscribers. Not part of `validate` (needs Wine and Xvfb). HOSTLINK_MODULES_LOG names a file for the run's log.
 wine-modules: win32
 	DISPLAY= WAYLAND_DISPLAY= bash helpers/win32/tools/wine-hostlink-modules.sh $(if $(HOSTLINK_MODULES_LOG),--log "$(HOSTLINK_MODULES_LOG)")
+
+# HLTRAY.EXE under Wine: alone, then against a fake broker with the Sound card window open (needs Wine, Xvfb and ImageMagick). TRAY_SHOTS names a folder for
+# screenshots, TRAY_LOG a file for the run's log. Not part of `validate`.
+wine-tray: win32
+	DISPLAY= WAYLAND_DISPLAY= bash helpers/win32/tools/wine-tray.sh $(if $(TRAY_LOG),--log "$(TRAY_LOG)") $(if $(TRAY_SHOTS),--shots "$(TRAY_SHOTS)")
+
+# The tray's four icons: the committed files in helpers/win32/tray/icons/ against what the SVG master renders to (needs rsvg-convert).
+tray-icons:
+	bash helpers/win32/tray/art/render.sh --check
 
 headers:
 	bash scripts/check-headers.sh
@@ -75,7 +86,7 @@ markdown:
 	docker run --rm -v "$(CURDIR):/workdir" davidanson/markdownlint-cli2:v0.17.2 "**/*.md" "#page/node_modules" "#harness/node_modules"
 
 shell:
-	docker run --rm -v "$(CURDIR):/mnt" -w /mnt koalaman/shellcheck:stable scripts/*.sh helpers/win32/build.sh helpers/win32/tools/*.sh
+	docker run --rm -v "$(CURDIR):/mnt" -w /mnt koalaman/shellcheck:stable scripts/*.sh helpers/win32/build.sh helpers/win32/tools/*.sh helpers/win32/tray/art/render.sh
 
 actionlint:
 	docker run --rm -v "$(CURDIR):/repo" -w /repo rhysd/actionlint
@@ -112,7 +123,7 @@ e2e: win32
 
 # The Host Link Kit's Windows setup and disc: the helpers, the pinned Liminal Installer (kit/win32/liminst.rev, built into the shared caches),
 # the setup, and kit/dist/hostlink-kit.iso with its floppy image. Not part of `validate`: the first run builds `liminst` (about 4 minutes).
-kit: win32
+kit: win32 tray-icons
 	bash kit/build-disc.sh
 	bash kit/tools/check-kit.sh
 
@@ -130,3 +141,12 @@ e2e-audio: win32
 	cd harness && bun install --frozen-lockfile
 	cd harness && bun check-audio.ts
 	cd harness && BROWSER=firefox bun check-audio.ts
+
+# The tray icon and the Sound card window end to end in the same guest, with the sound card attached: HLTRAY.EXE from the test disc beside the helper.
+# Not part of `validate`.
+e2e-tray: win32
+	bash scripts/fetch-v86.sh
+	bash harness/make-test-media.sh
+	cd harness && bun install --frozen-lockfile
+	cd harness && PORT=$${PORT:-8191} bun check-tray.ts
+	cd harness && BROWSER=firefox PORT=$${PORT:-8191} bun check-tray.ts

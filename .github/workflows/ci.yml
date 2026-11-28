@@ -90,7 +90,7 @@ jobs:
         run: >-
           docker run --rm -v "$PWD:/mnt" -w /mnt
           koalaman/shellcheck@sha256:2097951f02e735b613f4a34de20c40f937a6c8f18ecb170612c88c34517221fb
-          scripts/*.sh helpers/win32/build.sh helpers/win32/tools/*.sh
+          scripts/*.sh helpers/win32/build.sh helpers/win32/tools/*.sh helpers/win32/tray/art/render.sh
 
   actionlint:
     name: Workflows
@@ -442,4 +442,52 @@ jobs:
         with:
           name: wine-hostlink-modules-log
           path: ${{ runner.temp }}/wine-hostlink-modules.log
+          if-no-files-found: ignore
+
+  wine-tray:
+    name: Tray icon and Sound card window under Wine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain, the LLVM tools, Wine, Xvfb and ImageMagick
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup component add rust-src
+          sudo dpkg --add-architecture i386
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lld llvm wine wine32:i386 xvfb imagemagick librsvg2-bin
+          # Ubuntu names the tools with a version; the scripts look for the plain names.
+          mkdir -p "$HOME/bin"
+          for t in lld-link llvm-objdump llvm-readobj; do
+            command -v "$t" > /dev/null || ln -s "$(printf '%s\n' /usr/lib/llvm-*/bin/"$t" | tail -1)" "$HOME/bin/$t"
+          done
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Cache Rust build output
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: v86-host-link-win32
+
+      - name: Check the icons against their master
+        run: bash helpers/win32/tray/art/render.sh --check
+
+      - name: Build the tray and its test tool
+        run: bash helpers/win32/build.sh
+
+      - name: Run the tray against a fake broker
+        run: bash helpers/win32/tools/wine-tray.sh --log "$RUNNER_TEMP/wine-tray.log" --shots "$RUNNER_TEMP/wine-tray-shots"
+
+      - name: Upload the run's log and screenshots
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: wine-tray-log
+          path: |
+            ${{ runner.temp }}/wine-tray.log
+            ${{ runner.temp }}/wine-tray-shots
           if-no-files-found: ignore

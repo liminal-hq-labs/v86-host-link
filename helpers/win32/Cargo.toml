@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
 [workspace]
-members = ["hostlink", "w32rt", "mods/hltest", "mods/hlbrk", "mods/hlaudio"]
+members = ["hostlink", "w32rt", "mods/hltest", "mods/hlbrk", "mods/hlaudio", "tray"]
 # HOSTLINK.EXE is built by build.sh with its own link line.
 default-members = ["hostlink"]
 resolver = "2"

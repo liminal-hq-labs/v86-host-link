@@ -1,0 +1,45 @@
+# The functions HLTRAY.EXE may import, as dll!Function: all of them in Windows 95's KERNEL32, USER32, SHELL32, GDI32 and WINMM (PlaySoundA, and the wave and mixer queries that read the card).
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+gdi32.dll!GetStockObject
+kernel32.dll!ExitProcess
+kernel32.dll!GetCommandLineA
+kernel32.dll!GetModuleHandleA
+kernel32.dll!GetTickCount
+shell32.dll!Shell_NotifyIconA
+user32.dll!AdjustWindowRectEx
+user32.dll!AppendMenuA
+user32.dll!CreateIconFromResourceEx
+user32.dll!CreatePopupMenu
+user32.dll!CreateWindowExA
+user32.dll!DefWindowProcA
+user32.dll!DestroyIcon
+user32.dll!DestroyMenu
+user32.dll!DestroyWindow
+user32.dll!DispatchMessageA
+user32.dll!FindWindowA
+user32.dll!GetCursorPos
+user32.dll!GetMessageA
+user32.dll!GetSystemMetrics
+user32.dll!IsDialogMessageA
+user32.dll!LoadCursorA
+user32.dll!MessageBoxA
+user32.dll!PostMessageA
+user32.dll!PostQuitMessage
+user32.dll!RegisterClassA
+user32.dll!RegisterWindowMessageA
+user32.dll!SendMessageA
+user32.dll!SendMessageTimeoutA
+user32.dll!SetFocus
+user32.dll!SetForegroundWindow
+user32.dll!SetTimer
+user32.dll!SetWindowTextA
+user32.dll!TrackPopupMenu
+user32.dll!TranslateMessage
+winmm.dll!PlaySoundA
+winmm.dll!mixerGetControlDetailsA
+winmm.dll!mixerGetLineControlsA
+winmm.dll!mixerGetLineInfoA
+winmm.dll!mixerOpen
+winmm.dll!waveOutGetDevCapsA
+winmm.dll!waveOutGetNumDevs

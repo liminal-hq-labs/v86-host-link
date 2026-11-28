@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds HOSTLINK.EXE, HLAUDIO.DLL and HLCLIP.EXE into helpers/win32/dist/ with no C compiler and no C library: Rust, rust-lld's lld-link and a
+# Builds HOSTLINK.EXE, HLAUDIO.DLL, HLTRAY.EXE and HLCLIP.EXE into helpers/win32/dist/ with no C compiler and no C library: Rust, rust-lld's lld-link and a
 # Pentium target. The test pieces (HLTEST.DLL and its variants, HLAUDIOC.DLL, the audio probe, HLBRK.EXE, a helper for Wine) go to dist/test/,
 # which no disc ever takes.
 #
@@ -7,7 +7,7 @@
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 #
 # usage: helpers/win32/build.sh [--no-test]       (set CARGO_TARGET_DIR to keep the build output outside the tree)
-#   --no-test  builds only dist/HOSTLINK.EXE, dist/HLAUDIO.DLL and dist/HLCLIP.EXE
+#   --no-test  builds only dist/HOSTLINK.EXE, dist/HLAUDIO.DLL, dist/HLTRAY.EXE and dist/HLCLIP.EXE
 #
 # One build id (HOSTLINK_BUILD_ID: the first eight hex digits of HEAD, the top bit set when the tree has uncommitted changes) goes to the helper
 # and every module, so they come from one build: a clean build takes only its own modules (the release policy), a dirty one takes another with
@@ -30,6 +30,8 @@ BUDGET_MODULE=8192
 # HLAUDIO.DLL sits on the 8 KiB line, and the build id alone moved it a 512-byte step over; 9 KiB until it is trimmed (WIN-20).
 BUDGET_HLAUDIO=9216
 BUDGET_HLBRK=8192
+# HLTRAY.EXE with its four icons (WIN-5): 16 KiB.
+BUDGET_HLTRAY=16384
 
 mkdir -p dist
 over() { echo "build: $1 is $2 bytes, over its budget of $3" >&2; exit 1; }
@@ -48,6 +50,12 @@ cp "$target/win9x/release/hlaudio.dll" dist/HLAUDIO.DLL
 size=$(wc -c < dist/HLAUDIO.DLL)
 echo "build: dist/HLAUDIO.DLL ($size bytes, budget $BUDGET_HLAUDIO)"
 [ "$size" -le "$BUDGET_HLAUDIO" ] || over HLAUDIO.DLL "$size" "$BUDGET_HLAUDIO"
+# HLTRAY.EXE, the tray icon and the Sound card window (WP-KIT-6): a broker client, so it needs no build id.
+cargo build --release --locked -p hostlink-tray
+cp "$target/win9x/release/hltray.exe" dist/HLTRAY.EXE
+size=$(wc -c < dist/HLTRAY.EXE)
+echo "build: dist/HLTRAY.EXE ($size bytes, budget $BUDGET_HLTRAY)"
+[ "$size" -le "$BUDGET_HLTRAY" ] || over HLTRAY.EXE "$size" "$BUDGET_HLTRAY"
 [ "${1:-}" != "--no-test" ] || exit 0
 
 # The test pieces. `clean` and `other` are the ids a release-policy helper accepts and refuses.
@@ -88,6 +96,8 @@ HOSTLINK_BUILD_ID="$clean" cargo build --release --locked -p hostlink-brk
 cp "$target/win9x/release/hlbrk.exe" dist/test/HLBRK.EXE
 got=$(wc -c < dist/test/HLBRK.EXE)
 [ "$got" -le "$BUDGET_HLBRK" ] || over HLBRK.EXE "$got" "$BUDGET_HLBRK"
+# The tray's test tool: a fake broker and a reader of the tray's windows (Wine check, `tools/wine-tray.sh`).
+cp "$target/win9x/release/hltrayt.exe" dist/test/HLTRAYT.EXE
 # Wine's overlapped ReadFile on a pty-backed COM1 never completes (CI-6); this variant reads without OVERLAPPED. Test only.
 HOSTLINK_BUILD_ID="$clean" cargo build --release --locked -p hostlink-exe --features wine-poll
 cp "$target/win9x/release/hostlink.exe" dist/test/HOSTLINKW.EXE
