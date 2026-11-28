@@ -1,0 +1,38 @@
+{
+	"name": "hello-helper-first",
+	"description": "The helper says hello when it opens the port: protocol 1, its role, a window of at least one packet, a max and a well-formed caps list; it says it once.",
+	"spec": "Hello",
+	"requires": {},
+	"tags": [],
+	"steps": [
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"app": {
+						"matches": "^[A-Za-z0-9._-]+/\\d+\\.\\d+\\.\\d+$"
+					},
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^(4[3-9]\\d\\d|[5-9]\\d{3}|\\d{5,})$"
+					},
+					"max": {
+						"matches": "^\\d{5,}$"
+					}
+				}
+			}
+		},
+		{
+			"expect_none": {
+				"channel": "ctl",
+				"op": "hello"
+			},
+			"wait_ms": 400
+		}
+	]
+}

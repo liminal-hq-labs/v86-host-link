@@ -1,0 +1,225 @@
+{
+	"name": "caps-channel-turned-off-mid-session",
+	"description": "A new hello without clip turns it off; a new hello with clip turns it back on.",
+	"spec": "Capabilities",
+	"requires": {
+		"channels": [
+			"clip"
+		],
+		"actions": [
+			"copy-rtf"
+		]
+	},
+	"tags": [],
+	"steps": [
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": [
+					[
+						"proto",
+						"1"
+					],
+					[
+						"role",
+						"page"
+					],
+					[
+						"app",
+						"host-link/0.1.0"
+					],
+					[
+						"caps",
+						"clip,file,time,display"
+					],
+					[
+						"max",
+						"8388608"
+					]
+				]
+			}
+		},
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"action": "copy-rtf"
+		},
+		{
+			"expect": {
+				"channel": "clip",
+				"op": "offer",
+				"fields": {
+					"seq": {
+						"matches": "^\\d+$"
+					},
+					"text": {
+						"present": true
+					},
+					"rtf": {
+						"present": true
+					},
+					"dib": {
+						"absent": true
+					},
+					"source": "user"
+				},
+				"save": {
+					"seq": "seq"
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": [
+					[
+						"proto",
+						"1"
+					],
+					[
+						"role",
+						"page"
+					],
+					[
+						"app",
+						"host-link/0.1.0"
+					],
+					[
+						"caps",
+						"file,time"
+					],
+					[
+						"max",
+						"8388608"
+					]
+				]
+			}
+		},
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"action": "copy-rtf"
+		},
+		{
+			"expect_none": {
+				"channel": "clip",
+				"op": "offer"
+			},
+			"wait_ms": 1200
+		},
+		{
+			"send": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": [
+					[
+						"proto",
+						"1"
+					],
+					[
+						"role",
+						"page"
+					],
+					[
+						"app",
+						"host-link/0.1.0"
+					],
+					[
+						"caps",
+						"clip,file"
+					],
+					[
+						"max",
+						"8388608"
+					]
+				]
+			}
+		},
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"action": "copy-rtf"
+		},
+		{
+			"expect": {
+				"channel": "clip",
+				"op": "offer",
+				"fields": {
+					"source": "user"
+				}
+			}
+		}
+	]
+}

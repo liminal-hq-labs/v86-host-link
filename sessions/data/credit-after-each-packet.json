@@ -1,0 +1,115 @@
+{
+	"name": "credit-after-each-packet",
+	"description": "The helper credits every packet it has taken, with the byte count of the page's frame.",
+	"spec": "Credits",
+	"requires": {
+		"channels": [
+			"clip"
+		]
+	},
+	"tags": [],
+	"steps": [
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": [
+					[
+						"proto",
+						"1"
+					],
+					[
+						"role",
+						"page"
+					],
+					[
+						"app",
+						"host-link/0.1.0"
+					],
+					[
+						"caps",
+						"clip,file,time,display"
+					],
+					[
+						"max",
+						"8388608"
+					]
+				]
+			}
+		},
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "clip",
+				"op": "get",
+				"fields": [
+					[
+						"seq",
+						"1"
+					],
+					[
+						"fmt",
+						"text"
+					]
+				]
+			}
+		},
+		{
+			"expect": {
+				"channel": "clip",
+				"op": "refused",
+				"fields": {
+					"seq": "1"
+				}
+			}
+		},
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "credit",
+				"fields": {
+					"n": {
+						"credited": true
+					}
+				}
+			}
+		}
+	]
+}

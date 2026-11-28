@@ -1,0 +1,133 @@
+{
+	"name": "clip-offer-after-copy",
+	"description": "A copy in the guest is offered once: the formats present with their sizes, source user; text and rich text follow without being asked.",
+	"spec": "Channels and messages",
+	"requires": {
+		"channels": [
+			"clip"
+		],
+		"actions": [
+			"copy-rtf"
+		]
+	},
+	"tags": [],
+	"steps": [
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": [
+					[
+						"proto",
+						"1"
+					],
+					[
+						"role",
+						"page"
+					],
+					[
+						"app",
+						"host-link/0.1.0"
+					],
+					[
+						"caps",
+						"clip,file,time,display"
+					],
+					[
+						"max",
+						"8388608"
+					]
+				]
+			}
+		},
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"action": "copy-rtf"
+		},
+		{
+			"expect": {
+				"channel": "clip",
+				"op": "offer",
+				"fields": {
+					"seq": {
+						"matches": "^\\d+$"
+					},
+					"text": {
+						"present": true
+					},
+					"rtf": {
+						"present": true
+					},
+					"dib": {
+						"absent": true
+					},
+					"source": "user"
+				},
+				"save": {
+					"seq": "seq"
+				}
+			}
+		},
+		{
+			"expect": {
+				"channel": "clip",
+				"op": "data",
+				"fields": {
+					"seq": "${seq}",
+					"fmt": "text"
+				},
+				"data_hex": "706c61696e20626f6c64206974616c6963"
+			}
+		},
+		{
+			"expect": {
+				"channel": "clip",
+				"op": "data",
+				"fields": {
+					"seq": "${seq}",
+					"fmt": "rtf"
+				},
+				"data_hex": {
+					"nonempty": true
+				}
+			}
+		}
+	]
+}

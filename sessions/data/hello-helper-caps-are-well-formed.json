@@ -1,0 +1,20 @@
+{
+	"name": "hello-helper-caps-are-well-formed",
+	"description": "Every token of the helper's caps (and every item of mods, when it sends them) is one of the three shapes, and the value fits 256 bytes.",
+	"spec": "Capabilities",
+	"requires": {},
+	"tags": [],
+	"steps": [
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"caps": {
+						"caps": true
+					}
+				}
+			}
+		}
+	]
+}

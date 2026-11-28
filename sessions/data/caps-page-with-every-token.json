@@ -1,0 +1,111 @@
+{
+	"name": "caps-page-with-every-token",
+	"description": "A page listing every token of the kit (channels, a version 2, features, one nobody knows) is answered normally, with no error.",
+	"spec": "Capabilities",
+	"requires": {
+		"channels": [
+			"clip"
+		]
+	},
+	"tags": [],
+	"steps": [
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": [
+					[
+						"proto",
+						"1"
+					],
+					[
+						"role",
+						"page"
+					],
+					[
+						"app",
+						"host-link/0.1.0"
+					],
+					[
+						"caps",
+						"clip,clip-html,clip-png,file,time,time-zone,display,audio,audio.2,audio-set,audio-play,power,power-shutdown,sys,sys-cpu,log,pointer,future-thing"
+					],
+					[
+						"max",
+						"8388608"
+					]
+				]
+			}
+		},
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"expect_none": {
+				"channel": "ctl",
+				"op": "error"
+			},
+			"wait_ms": 600
+		},
+		{
+			"send": {
+				"channel": "clip",
+				"op": "get",
+				"fields": [
+					[
+						"seq",
+						"1"
+					],
+					[
+						"fmt",
+						"text"
+					]
+				]
+			}
+		},
+		{
+			"expect": {
+				"channel": "clip",
+				"op": "refused",
+				"fields": {
+					"seq": "1"
+				}
+			}
+		}
+	]
+}

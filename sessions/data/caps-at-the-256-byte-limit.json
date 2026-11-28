@@ -1,0 +1,111 @@
+{
+	"name": "caps-at-the-256-byte-limit",
+	"description": "A caps value of exactly 256 bytes is read: the hello is answered and the clipboard works.",
+	"spec": "Capabilities",
+	"requires": {
+		"channels": [
+			"clip"
+		]
+	},
+	"tags": [],
+	"steps": [
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": [
+					[
+						"proto",
+						"1"
+					],
+					[
+						"role",
+						"page"
+					],
+					[
+						"app",
+						"host-link/0.1.0"
+					],
+					[
+						"caps",
+						"clip,file,time,display,x00-fffffffffff,x01-fffffffffff,x02-fffffffffff,x03-fffffffffff,x04-fffffffffff,x05-fffffffffff,x06-fffffffffff,x07-fffffffffff,x08-fffffffffff,x09-fffffffffff,x10-fffffffffff,x11-fffffffffff,zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+					],
+					[
+						"max",
+						"8388608"
+					]
+				]
+			}
+		},
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"expect_none": {
+				"channel": "ctl",
+				"op": "error"
+			},
+			"wait_ms": 600
+		},
+		{
+			"send": {
+				"channel": "clip",
+				"op": "get",
+				"fields": [
+					[
+						"seq",
+						"1"
+					],
+					[
+						"fmt",
+						"text"
+					]
+				]
+			}
+		},
+		{
+			"expect": {
+				"channel": "clip",
+				"op": "refused",
+				"fields": {
+					"seq": "1"
+				}
+			}
+		}
+	]
+}

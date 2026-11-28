@@ -1,0 +1,128 @@
+{
+	"name": "clip-pause-resume",
+	"description": "While clip is paused nothing is offered; after resume the next copy is.",
+	"spec": "Channels and messages",
+	"requires": {
+		"channels": [
+			"clip"
+		],
+		"actions": [
+			"copy-rtf"
+		]
+	},
+	"tags": [],
+	"steps": [
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": [
+					[
+						"proto",
+						"1"
+					],
+					[
+						"role",
+						"page"
+					],
+					[
+						"app",
+						"host-link/0.1.0"
+					],
+					[
+						"caps",
+						"clip,file,time,display"
+					],
+					[
+						"max",
+						"8388608"
+					]
+				]
+			}
+		},
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "ctl",
+				"op": "pause",
+				"fields": [
+					[
+						"channel",
+						"clip"
+					]
+				]
+			}
+		},
+		{
+			"action": "copy-rtf"
+		},
+		{
+			"expect_none": {
+				"channel": "clip",
+				"op": "offer"
+			},
+			"wait_ms": 1200
+		},
+		{
+			"send": {
+				"channel": "ctl",
+				"op": "resume",
+				"fields": [
+					[
+						"channel",
+						"clip"
+					]
+				]
+			}
+		},
+		{
+			"action": "copy-rtf"
+		},
+		{
+			"expect": {
+				"channel": "clip",
+				"op": "offer",
+				"fields": {
+					"source": "user"
+				}
+			}
+		}
+	]
+}

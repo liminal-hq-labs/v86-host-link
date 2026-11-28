@@ -1,0 +1,135 @@
+{
+	"name": "clip-get-stale-seq",
+	"description": "A get for a clipboard that has changed is refused with reason changed.",
+	"spec": "Channels and messages",
+	"requires": {
+		"channels": [
+			"clip"
+		],
+		"actions": [
+			"copy-rtf"
+		]
+	},
+	"tags": [],
+	"steps": [
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": [
+					[
+						"proto",
+						"1"
+					],
+					[
+						"role",
+						"page"
+					],
+					[
+						"app",
+						"host-link/0.1.0"
+					],
+					[
+						"caps",
+						"clip,file,time,display"
+					],
+					[
+						"max",
+						"8388608"
+					]
+				]
+			}
+		},
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"action": "copy-rtf"
+		},
+		{
+			"expect": {
+				"channel": "clip",
+				"op": "offer",
+				"fields": {
+					"seq": {
+						"matches": "^\\d+$"
+					},
+					"text": {
+						"present": true
+					},
+					"rtf": {
+						"present": true
+					},
+					"dib": {
+						"absent": true
+					},
+					"source": "user"
+				},
+				"save": {
+					"seq": "seq"
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "clip",
+				"op": "get",
+				"fields": [
+					[
+						"seq",
+						"1"
+					],
+					[
+						"fmt",
+						"text"
+					]
+				]
+			}
+		},
+		{
+			"expect": {
+				"channel": "clip",
+				"op": "refused",
+				"fields": {
+					"seq": "1",
+					"reason": "changed"
+				}
+			}
+		}
+	]
+}

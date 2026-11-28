@@ -1,0 +1,89 @@
+{
+	"name": "error-malformed-first-key",
+	"description": "A body whose first key is not op is answered `error code=malformed`.",
+	"spec": "Body, Errors",
+	"requires": {},
+	"tags": [],
+	"steps": [
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": [
+					[
+						"proto",
+						"1"
+					],
+					[
+						"role",
+						"page"
+					],
+					[
+						"app",
+						"host-link/0.1.0"
+					],
+					[
+						"caps",
+						"clip,file,time,display"
+					],
+					[
+						"max",
+						"8388608"
+					]
+				]
+			}
+		},
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"raw_hex": "4c48512d504b5420312063746c20313320452031332032313061633261330d0a7365713d310a6f703d6f6b0a0a",
+			"note": "LHQ-PKT 1 ctl 13: the body starts with seq, not op"
+		},
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "error",
+				"fields": {
+					"code": "malformed",
+					"id": "13"
+				}
+			}
+		}
+	]
+}

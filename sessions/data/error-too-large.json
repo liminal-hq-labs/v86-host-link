@@ -1,0 +1,131 @@
+{
+	"name": "error-too-large",
+	"description": "A message past the helper's max is refused with `error code=too-large`, and the next message is read.",
+	"spec": "Reassembly, Errors",
+	"requires": {
+		"channels": [
+			"clip"
+		]
+	},
+	"tags": [],
+	"steps": [
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": [
+					[
+						"proto",
+						"1"
+					],
+					[
+						"role",
+						"page"
+					],
+					[
+						"app",
+						"host-link/0.1.0"
+					],
+					[
+						"caps",
+						"clip,file,time,display"
+					],
+					[
+						"max",
+						"8388608"
+					]
+				]
+			}
+		},
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"send_large": {
+				"channel": "clip",
+				"op": "part",
+				"fields": [
+					[
+						"seq",
+						"1"
+					],
+					[
+						"fmt",
+						"dib"
+					]
+				],
+				"over_helper_max": true
+			}
+		},
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "error",
+				"fields": {
+					"code": "too-large"
+				},
+				"timeout_ms": 60000
+			}
+		},
+		{
+			"send": {
+				"channel": "clip",
+				"op": "get",
+				"fields": [
+					[
+						"seq",
+						"1"
+					],
+					[
+						"fmt",
+						"text"
+					]
+				]
+			}
+		},
+		{
+			"expect": {
+				"channel": "clip",
+				"op": "refused",
+				"fields": {
+					"seq": "1"
+				}
+			}
+		}
+	]
+}

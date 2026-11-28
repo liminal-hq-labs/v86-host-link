@@ -1,0 +1,115 @@
+{
+	"name": "kit-sys-get-answers",
+	"description": "A helper that lists sys answers `sys get` with `sys info`.",
+	"spec": "Channels and messages",
+	"requires": {
+		"channels": [
+			"sys"
+		]
+	},
+	"tags": [],
+	"steps": [
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": [
+					[
+						"proto",
+						"1"
+					],
+					[
+						"role",
+						"page"
+					],
+					[
+						"app",
+						"host-link/0.1.0"
+					],
+					[
+						"caps",
+						"clip,file,time,display,sys"
+					],
+					[
+						"max",
+						"8388608"
+					]
+				]
+			}
+		},
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "sys",
+				"op": "get",
+				"fields": []
+			}
+		},
+		{
+			"expect": {
+				"channel": "sys",
+				"op": "info",
+				"fields": {
+					"os": {
+						"present": true
+					},
+					"app": {
+						"present": true
+					},
+					"uptime": {
+						"matches": "^\\d+$"
+					},
+					"memtotal": {
+						"matches": "^\\d+$"
+					},
+					"memfree": {
+						"matches": "^\\d+$"
+					},
+					"clock": {
+						"matches": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d$"
+					},
+					"bias": {
+						"matches": "^-?\\d+$"
+					}
+				}
+			}
+		}
+	]
+}

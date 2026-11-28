@@ -1,0 +1,97 @@
+{
+	"name": "kit-sys-without-token-is-refused",
+	"description": "A helper that lists sys declines a `get` from a page that did not list it, with `error code=refused`.",
+	"spec": "Capabilities, Channels",
+	"requires": {
+		"channels": [
+			"sys"
+		]
+	},
+	"tags": [],
+	"steps": [
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": [
+					[
+						"proto",
+						"1"
+					],
+					[
+						"role",
+						"page"
+					],
+					[
+						"app",
+						"host-link/0.1.0"
+					],
+					[
+						"caps",
+						"clip,file,time,display"
+					],
+					[
+						"max",
+						"8388608"
+					]
+				]
+			}
+		},
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "hello",
+				"fields": {
+					"proto": "1",
+					"role": "guest",
+					"caps": {
+						"caps": true
+					},
+					"window": {
+						"matches": "^\\d+$"
+					},
+					"max": {
+						"matches": "^\\d+$"
+					}
+				}
+			}
+		},
+		{
+			"send": {
+				"channel": "sys",
+				"op": "get",
+				"fields": [],
+				"id": 31
+			}
+		},
+		{
+			"expect": {
+				"channel": "ctl",
+				"op": "error",
+				"fields": {
+					"code": "refused",
+					"id": "31"
+				}
+			}
+		}
+	]
+}

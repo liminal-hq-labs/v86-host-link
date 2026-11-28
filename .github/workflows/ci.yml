@@ -192,6 +192,19 @@ jobs:
       - name: Check the vectors match the generator
         run: python3 -I vectors/gen_vectors.py --check
 
+  sessions:
+    name: Sessions current
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Check the conformance sessions match the generator
+        run: python3 -I sessions/gen_sessions.py --check
+
   # The page library: one job per check, each with the package's own tools from the lockfile.
   page-test:
     name: Page tests

@@ -3,9 +3,9 @@
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
-.PHONY: validate fmt clippy test vectors page win32 headers lint-docker markdown shell actionlint
+.PHONY: validate fmt clippy test vectors sessions page win32 headers lint-docker markdown shell actionlint conformance conformance-core conformance-wine
 
-validate: fmt clippy test vectors page win32 headers
+validate: fmt clippy test vectors sessions page win32 headers
 	@echo "validate: ok"
 
 # The Win32 helpers are their own workspace and build `core` from source, which needs RUSTC_BOOTSTRAP on a stable toolchain.
@@ -27,6 +27,9 @@ test:
 
 vectors:
 	python3 -I vectors/gen_vectors.py --check
+
+sessions:
+	python3 -I sessions/gen_sessions.py --check
 
 page:
 	cd page && bun install --frozen-lockfile
@@ -54,3 +57,20 @@ shell:
 
 actionlint:
 	docker run --rm -v "$(CURDIR):/repo" -w /repo rhysd/actionlint
+
+# The conformance sessions (sessions/data) replayed against a helper. Not part of `make validate`: the first needs a build of the guest core's
+# test helper, the second Wine, Xvfb and `make win32`. A session the helper's `hello` does not cover is skipped, never failed.
+# `conformance-core` runs `hostlink-sim` (host-link-guest behind a fake clipboard) on a pty; `conformance-wine` runs HOSTLINK.EXE with COM1
+# linked to a pty in its own WINEPREFIX on a private Xvfb display (CONFORMANCE_DISPLAY, default :197). CONFORMANCE_REPORT names a file for the table.
+SIM = $(or $(CARGO_TARGET_DIR),target)/debug/examples/hostlink-sim
+CONFORMANCE_REPORT_ARG = $(if $(CONFORMANCE_REPORT),--report "$(CONFORMANCE_REPORT)")
+
+conformance: sessions conformance-core conformance-wine
+
+conformance-core:
+	cargo build -p host-link-guest --example hostlink-sim
+	python3 -I tools/hostlink-conformance/run.py --command "$(SIM)" --copy-command '\x1b!copy-rtf\n' $(CONFORMANCE_REPORT_ARG)
+
+conformance-wine:
+	$(WIN32_ENV) bash helpers/win32/build.sh
+	DISPLAY= WAYLAND_DISPLAY= python3 -I tools/hostlink-conformance/run.py --wine helpers/win32/dist/HOSTLINK.EXE --display $(or $(CONFORMANCE_DISPLAY),:197)
