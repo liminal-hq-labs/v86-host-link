@@ -212,7 +212,7 @@ macro_rules! dll_entry {
 	};
 }
 
-/// Reads a build id from the text of `QUILL_BUILD_ID`: up to eight hex digits, the top bit the dirty flag (`quill_modabi::BUILD_DIRTY`).
+/// Reads a build id from the text of `HOSTLINK_BUILD_ID`: up to eight hex digits, the top bit the dirty flag (`hostlink_modabi::BUILD_DIRTY`).
 /// Missing or malformed text is a development build, dirty.
 pub const fn parse_build_id(text: Option<&str>) -> u32 {
 	const DIRTY: u32 = 0x8000_0000;
@@ -236,12 +236,12 @@ pub const fn parse_build_id(text: Option<&str>) -> u32 {
 	id
 }
 
-/// The build id the calling crate was built with: `QUILL_BUILD_ID` in the environment of the build (`win9x/build.sh` sets one for the
+/// The build id the calling crate was built with: `HOSTLINK_BUILD_ID` in the environment of the build (`win9x/build.sh` sets one for the
 /// program and every module), or a dirty id when there is none.
 #[macro_export]
 macro_rules! build_id {
 	() => {
-		$crate::parse_build_id(::core::option_env!("QUILL_BUILD_ID"))
+		$crate::parse_build_id(::core::option_env!("HOSTLINK_BUILD_ID"))
 	};
 }
 
@@ -250,7 +250,7 @@ pub use abi::policy_for;
 
 #[cfg(any(feature = "dll", feature = "loader"))]
 mod abi {
-	use quill_modabi::{is_dirty, Policy};
+	use hostlink_modabi::{is_dirty, Policy};
 
 	/// The policy a build with this id applies (W9X-135): release when the id is clean, development when its dirty bit is set.
 	pub const fn policy_for(build: u32) -> Policy {
@@ -265,9 +265,9 @@ mod abi {
 /// What a module's exports do with the struct a caller hands in, before they read a field of it.
 #[cfg(feature = "dll")]
 pub mod dll {
-	use quill_modabi::{Status, QS_CORRUPT};
+	use hostlink_modabi::Status;
 
-	/// The struct of type `T` at the flat address `addr`, or `QS_CORRUPT` when the address is null or misaligned or the struct's own
+	/// The struct of type `T` at the flat address `addr`, or `Status::Corrupt` when the address is null or misaligned or the struct's own
 	/// leading `u16` size is below `size_of::<T>()`. Only the two size bytes are read before the check, so a short struct is safe.
 	///
 	/// # Safety
@@ -276,11 +276,11 @@ pub mod dll {
 	pub unsafe fn struct_at<'a, T>(addr: u32) -> Result<&'a mut T, Status> {
 		let p = addr as usize;
 		if p == 0 || !p.is_multiple_of(core::mem::align_of::<T>()) {
-			return Err(QS_CORRUPT);
+			return Err(Status::Corrupt);
 		}
 		let declared = core::ptr::read(p as *const u16);
 		if (declared as usize) < core::mem::size_of::<T>() {
-			return Err(QS_CORRUPT);
+			return Err(Status::Corrupt);
 		}
 		Ok(&mut *(p as *mut T))
 	}
@@ -292,7 +292,7 @@ pub mod dll {
 	pub unsafe fn plain_at<'a, T>(addr: u32) -> Result<&'a mut T, Status> {
 		let p = addr as usize;
 		if p == 0 || !p.is_multiple_of(core::mem::align_of::<T>()) {
-			return Err(QS_CORRUPT);
+			return Err(Status::Corrupt);
 		}
 		Ok(&mut *(p as *mut T))
 	}

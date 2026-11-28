@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Fails when a module is not the image Windows 95 and later load and Quill's loader expects (W9X-132).
+# Fails when a module is not the image Windows 95 and later load and the helper's loader expects (W9X-132).
 #
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 #
-# usage: helpers/win32/tools/check-dll.sh FILE BASE      (BASE as hex, such as 0x61000000)
+# usage: helpers/win32/tools/check-dll.sh FILE BASE      (BASE as hex, such as 0x62F00000)
 #
 # Reads the file with llvm-readobj and checks: the DLL characteristic, relocations kept (no RELOCS_STRIPPED, a `.reloc` section with
 # content), subsystem 4.0, section alignment 4,096 and file alignment 512, no TLS directory, the base the plan gives, and exactly two
-# exports, `QuillModuleInfo` and `QuillModuleStart`. The entry point must be the assembly stub: `mov eax, 1; ret 12`, which stores nothing
+# exports, `HostLinkModuleInfo` and `HostLinkModuleStart`. The entry point must be the assembly stub: `mov eax, 1; ret 12`, which stores nothing
 # and runs nothing under the loader lock. `scan-pentium.sh` and `check-imports.sh` cover the code and the imports.
 set -euo pipefail
 file="${1:?usage: check-dll.sh FILE BASE}"
@@ -33,7 +33,7 @@ want="$(printf '0x%X' "$((base))")"
 have="$(field ImageBase | tr 'a-f' 'A-F' | sed 's/^0X/0x/')"
 [ "$have" = "$want" ] || bad "image base is $have, not $want"
 names="$(llvm-readobj --coff-exports "$file" | awk '$1 == "Name:" {print $2}' | sort | tr '\n' ' ')"
-[ "$names" = "QuillModuleInfo QuillModuleStart " ] || bad "exports are [$names], not QuillModuleInfo and QuillModuleStart"
+[ "$names" = "HostLinkModuleInfo HostLinkModuleStart " ] || bad "exports are [$names], not HostLinkModuleInfo and HostLinkModuleStart"
 # The entry point's first eight bytes, from the file: B8 01 00 00 00 (mov eax, 1) C2 0C 00 (ret 12).
 entry="$(python3 -I - "$file" << 'PY'
 import struct, sys

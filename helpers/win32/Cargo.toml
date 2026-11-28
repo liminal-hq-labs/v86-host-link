@@ -4,9 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
 [workspace]
-members = ["hostlink"]
-# w32rt is a pinned copy whose optional `quill-modabi` dependency is not in this repository yet (the module contract arrives with the kit), so it is not built here.
-exclude = ["w32rt"]
+members = ["hostlink", "w32rt", "mods/hltest", "mods/hlbrk"]
 # HOSTLINK.EXE is built by build.sh with its own link line.
 default-members = ["hostlink"]
 resolver = "2"
