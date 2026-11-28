@@ -3,7 +3,7 @@
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
-.PHONY: validate fmt clippy test vectors sessions page win32 headers lint-docker markdown shell actionlint conformance conformance-core conformance-wine
+.PHONY: validate fmt clippy test vectors sessions page win32 headers lint-docker markdown shell actionlint conformance conformance-core conformance-wine demo e2e
 
 validate: fmt clippy test vectors sessions page win32 headers
 	@echo "validate: ok"
@@ -74,3 +74,16 @@ conformance-core:
 conformance-wine:
 	$(WIN32_ENV) bash helpers/win32/build.sh
 	DISPLAY= WAYLAND_DISPLAY= python3 -I tools/hostlink-conformance/run.py --wine helpers/win32/dist/HOSTLINK.EXE --display $(or $(CONFORMANCE_DISPLAY),:197)
+
+# The demo page on 127.0.0.1 (PORT 8180 to 8199, default 8180); needs the fetched emulator. Not part of `validate`.
+demo:
+	bash scripts/fetch-v86.sh
+	bun demo/serve.ts
+
+# The end-to-end check: a ReactOS guest in headless Chromium and Firefox with the helper from the test media. Not part of `validate`.
+e2e: win32
+	bash scripts/fetch-v86.sh
+	bash harness/make-test-media.sh
+	cd harness && bun install --frozen-lockfile
+	cd harness && bun check-demo.ts
+	cd harness && BROWSER=firefox bun check-demo.ts

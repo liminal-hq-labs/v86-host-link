@@ -1,0 +1,13 @@
+{
+	"name": "v86-host-link-harness",
+	"private": true,
+	"version": "0.0.0",
+	"type": "module",
+	"description": "Headless Chromium and Firefox checks of the demo page with a real guest and the helper.",
+	"scripts": {
+		"check": "bun check-demo.ts"
+	},
+	"devDependencies": {
+		"playwright-core": "1.65.0"
+	}
+}
