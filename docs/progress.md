@@ -2,6 +2,12 @@
 
 Newest first. Each entry says what is done, where its evidence is (`~/Documents/Liminal HQ/v86-host-link/`) and what is next.
 
+## 2026-11-28 — Phase 2: caps tokens, the kit's channels, conformance sessions
+
+- **Done.** WP-KIT-2: `SPEC.md` specifies the `caps` tokens and negotiation, `mods`, the channels `audio` (with `audio stats`), `power`, `sys`, `log` and `pointer`, the new send order and `refused` (HL-10 to HL-12, HL-16 to HL-19). Both codecs and the vectors know them. The page library has `caps.ts`, a `caps` option and `setCaps` (a new `hello`); the guest core parses the page's caps and builds its own in a fixed buffer. 37 conformance sessions (`sessions/gen_sessions.py`) replay through `tools/hostlink-conformance`: 32 pass and 5 are skipped by caps against the guest core on the host. Sizes: the page module 36,499 bytes (+1,378), `HOSTLINK.EXE` 24,064 bytes (+2,048, 512 bytes under 24 KiB). Evidence: `phase-2-caps/`.
+- **Not verified.** `HOSTLINK.EXE` against sessions that send it input: under Wine 11.21 its overlapped `ReadFile` on a pty-backed COM1 never completes (CI-6); the real helper is checked end to end in v86 by WP-DEMO-1 instead.
+- **Next.** WP-KIT-3 (the module loader, the broker, the 26 KiB budget) and WP-DEMO-1.
+
 ## 2026-11-28 — WP-KIT-1 in Quill
 
 - **Done.** WP-KIT-1 (the sound card's telemetry in Diagnostics and the Muted in the PC badge) is Quill pull request 222, stacked on pull request 198 and open: the `ac97` package gains `codec()` and `onCodec` (+592 bytes, 31,085 in all), a new `site/try-reactos/kit.js` (7,042 bytes) draws the *Audio* row only while the panel is open and shows the badge; 52 level 4 checks pass in Chromium and in Firefox, on the saved desktop and a cold boot. On a cold boot ReactOS's `ac97.sys` unmutes the codec 36 to 41 s after Start, before any sound, so the cold-boot badge was tested by writing the mute bit through the model. Evidence: `~/Documents/Liminal HQ/Quill/Web demo/host-link-kit/WP-KIT-1/`.
