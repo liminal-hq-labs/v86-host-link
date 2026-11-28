@@ -1,0 +1,56 @@
+LHQ-PKT 1 audio 1 E 82 b8f68bca
+op=devices
+out=1
+in=1
+mixers=1
+outname=AC'97 Audio
+inname=AC'97 Audio
+driver=5.1
+
+LHQ-PKT 1 audio 2 E 95 9bca732e
+op=mixer
+master=80
+wave=100
+mic=0
+rec=0
+mastermute=0
+wavemute=0
+micmute=1
+lines=6
+source=user
+
+LHQ-PKT 1 audio 3 E 31 23a82213
+op=set
+master=55
+mastermute=0
+
+LHQ-PKT 1 audio 4 E 20 5c6be928
+op=play
+sound=test
+
+LHQ-PKT 1 audio 5 E 27 afd1eb18
+op=played
+sound=test
+ok=1
+
+LHQ-PKT 1 audio 6 E 37 6a7ef63a
+op=host
+output=on
+mic=off
+volume=70
+
+LHQ-PKT 1 audio 7 E 76 e9d13ef4
+op=stream
+rate=44100
+format=S16_LE
+period=1024
+state=RUNNING
+program=aplay
+
+LHQ-PKT 1 audio 8 E 57 f4e94912
+op=stats
+frames=22050
+underruns=0
+rate=22050
+pitch=1000
+

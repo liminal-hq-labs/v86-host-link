@@ -1,0 +1,15 @@
+LHQ-PKT 1 sys 1 E 8 2d639210
+op=get
+
+LHQ-PKT 1 sys 2 E 157 8ef18dd7
+op=info
+os=ReactOS 0.4.16
+app=HOSTLINK/0.2.0
+uptime=93
+memtotal=130048
+memfree=88112
+idle=97
+clock=2026-11-28T09:30:00
+bias=-300
+zone=Eastern Standard Time
+

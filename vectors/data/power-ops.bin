@@ -1,0 +1,10 @@
+LHQ-PKT 1 power 1 E 25 b9aadaca
+op=ending
+kind=shutdown
+
+LHQ-PKT 1 power 2 E 13 bfaacd7b
+op=shutdown
+
+LHQ-PKT 1 power 3 E 12 c1e8561b
+op=restart
+

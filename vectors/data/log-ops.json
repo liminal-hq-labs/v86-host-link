@@ -1,0 +1,60 @@
+{
+	"name": "log-ops",
+	"description": "The log channel: a line as data, and the page's level.",
+	"events": [
+		{
+			"kind": "packet",
+			"channel": "log",
+			"id": 1,
+			"more": false,
+			"payload_hex": "6f703d6c696e650a6c6576656c3d7761726e0a7372633d617564696f0a0a6d6978657220686173206e6f206c696e6573e28094206d75746564"
+		},
+		{
+			"kind": "packet",
+			"channel": "log",
+			"id": 2,
+			"more": false,
+			"payload_hex": "6f703d6c6576656c0a6c6576656c3d696e666f0a0a"
+		}
+	],
+	"messages": [
+		{
+			"kind": "message",
+			"channel": "log",
+			"id": 1,
+			"op": "line",
+			"fields": [
+				[
+					"op",
+					"line"
+				],
+				[
+					"level",
+					"warn"
+				],
+				[
+					"src",
+					"audio"
+				]
+			],
+			"data_hex": "6d6978657220686173206e6f206c696e6573e28094206d75746564"
+		},
+		{
+			"kind": "message",
+			"channel": "log",
+			"id": 2,
+			"op": "level",
+			"fields": [
+				[
+					"op",
+					"level"
+				],
+				[
+					"level",
+					"info"
+				]
+			],
+			"data_hex": ""
+		}
+	]
+}

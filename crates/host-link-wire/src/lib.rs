@@ -36,6 +36,9 @@ pub use message::{Assembler, Mux, Output, Step, DEFAULT_MAX_MESSAGE, MIN_MAX_MES
 pub const PROTO: u32 = 1;
 
 /// A channel of the link. A name the codec does not know is `Unknown`: its packets are reported once and otherwise ignored.
+///
+/// The enum's order is the slot order (`index`): the five channels of the first helpers come first, so a helper built with five lanes
+/// keeps working; the kit's channels follow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Channel {
 	Ctl,
@@ -43,16 +46,29 @@ pub enum Channel {
 	File,
 	Time,
 	Display,
+	Audio,
+	Power,
+	Sys,
+	Log,
+	Pointer,
 	Unknown,
 }
 
 impl Channel {
-	/// The five known channels in the order a sender serves them: control first, files last.
-	pub const PRIORITY: [Channel; 5] = [
+	/// How many channels the codec knows.
+	pub const COUNT: usize = 10;
+
+	/// The known channels in the order a sender serves them: control first, files last.
+	pub const PRIORITY: [Channel; Channel::COUNT] = [
 		Channel::Ctl,
 		Channel::Clip,
+		Channel::Power,
+		Channel::Pointer,
 		Channel::Time,
 		Channel::Display,
+		Channel::Audio,
+		Channel::Sys,
+		Channel::Log,
 		Channel::File,
 	];
 
@@ -63,6 +79,11 @@ impl Channel {
 			b"file" => Channel::File,
 			b"time" => Channel::Time,
 			b"display" => Channel::Display,
+			b"audio" => Channel::Audio,
+			b"power" => Channel::Power,
+			b"sys" => Channel::Sys,
+			b"log" => Channel::Log,
+			b"pointer" => Channel::Pointer,
 			_ => Channel::Unknown,
 		}
 	}
@@ -75,11 +96,16 @@ impl Channel {
 			Channel::File => "file",
 			Channel::Time => "time",
 			Channel::Display => "display",
+			Channel::Audio => "audio",
+			Channel::Power => "power",
+			Channel::Sys => "sys",
+			Channel::Log => "log",
+			Channel::Pointer => "pointer",
 			Channel::Unknown => "unknown",
 		}
 	}
 
-	/// A slot 0 to 4 for a known channel, in the order of the enum.
+	/// A slot 0 to 9 for a known channel, in the order of the enum.
 	pub fn index(self) -> Option<usize> {
 		match self {
 			Channel::Ctl => Some(0),
@@ -87,6 +113,11 @@ impl Channel {
 			Channel::File => Some(2),
 			Channel::Time => Some(3),
 			Channel::Display => Some(4),
+			Channel::Audio => Some(5),
+			Channel::Power => Some(6),
+			Channel::Sys => Some(7),
+			Channel::Log => Some(8),
+			Channel::Pointer => Some(9),
 			Channel::Unknown => None,
 		}
 	}
@@ -100,6 +131,8 @@ pub enum ErrorCode {
 	Unknown,
 	Version,
 	Malformed,
+	/// The request was understood and declined (no privilege, no mixer, the channel off in the guest).
+	Refused,
 }
 
 impl ErrorCode {
@@ -110,6 +143,7 @@ impl ErrorCode {
 			ErrorCode::Unknown => "unknown",
 			ErrorCode::Version => "version",
 			ErrorCode::Malformed => "malformed",
+			ErrorCode::Refused => "refused",
 		}
 	}
 }

@@ -1,0 +1,8 @@
+LHQ-PKT 1 ctl 0 E 210 bf1a4e4f
+op=hello
+proto=1
+role=page
+app=host-link/0.1.0
+caps=clip,clip-html,clip-png,file,time,time-zone,display,audio,audio.2,audio-set,audio-play,power,power-shutdown,sys,sys-cpu,log,pointer,future-thing
+max=8388608
+

@@ -1,0 +1,40 @@
+{
+	"name": "ctl-error-refused",
+	"description": "The refused code: understood and declined.",
+	"events": [
+		{
+			"kind": "packet",
+			"channel": "ctl",
+			"id": 7,
+			"more": false,
+			"payload_hex": "6f703d6572726f720a636f64653d726566757365640a69643d31320a746578743d6e6f206d697865720a0a"
+		}
+	],
+	"messages": [
+		{
+			"kind": "message",
+			"channel": "ctl",
+			"id": 7,
+			"op": "error",
+			"fields": [
+				[
+					"op",
+					"error"
+				],
+				[
+					"code",
+					"refused"
+				],
+				[
+					"id",
+					"12"
+				],
+				[
+					"text",
+					"no mixer"
+				]
+			],
+			"data_hex": ""
+		}
+	]
+}

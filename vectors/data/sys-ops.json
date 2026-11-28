@@ -1,0 +1,84 @@
+{
+	"name": "sys-ops",
+	"description": "The sys channel: the page asks, the guest answers (signed bias).",
+	"events": [
+		{
+			"kind": "packet",
+			"channel": "sys",
+			"id": 1,
+			"more": false,
+			"payload_hex": "6f703d6765740a0a"
+		},
+		{
+			"kind": "packet",
+			"channel": "sys",
+			"id": 2,
+			"more": false,
+			"payload_hex": "6f703d696e666f0a6f733d52656163744f5320302e342e31360a6170703d484f53544c494e4b2f302e322e300a757074696d653d39330a6d656d746f74616c3d3133303034380a6d656d667265653d38383131320a69646c653d39370a636c6f636b3d323032362d31312d32385430393a33303a30300a626961733d2d3330300a7a6f6e653d4561737465726e205374616e646172642054696d650a0a"
+		}
+	],
+	"messages": [
+		{
+			"kind": "message",
+			"channel": "sys",
+			"id": 1,
+			"op": "get",
+			"fields": [
+				[
+					"op",
+					"get"
+				]
+			],
+			"data_hex": ""
+		},
+		{
+			"kind": "message",
+			"channel": "sys",
+			"id": 2,
+			"op": "info",
+			"fields": [
+				[
+					"op",
+					"info"
+				],
+				[
+					"os",
+					"ReactOS 0.4.16"
+				],
+				[
+					"app",
+					"HOSTLINK/0.2.0"
+				],
+				[
+					"uptime",
+					"93"
+				],
+				[
+					"memtotal",
+					"130048"
+				],
+				[
+					"memfree",
+					"88112"
+				],
+				[
+					"idle",
+					"97"
+				],
+				[
+					"clock",
+					"2026-11-28T09:30:00"
+				],
+				[
+					"bias",
+					"-300"
+				],
+				[
+					"zone",
+					"Eastern Standard Time"
+				]
+			],
+			"data_hex": ""
+		}
+	]
+}

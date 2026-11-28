@@ -1,0 +1,10 @@
+LHQ-PKT 1 ctl 0 E 253 4fd845ab
+op=hello
+proto=1
+role=guest
+app=HOSTLINK/0.2.0
+caps=clip,clip-html,clip-png,file,time,time-zone,display,audio,audio.2,audio-set,audio-play,power,power-shutdown,sys,sys-cpu,log,pointer,future-thing
+mods=HLAUDIO/0.1.0,HLSYS/0.1.0
+window=4352
+max=8388608
+

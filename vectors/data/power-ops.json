@@ -1,0 +1,72 @@
+{
+	"name": "power-ops",
+	"description": "The power channel: the guest's notice and the page's two requests.",
+	"events": [
+		{
+			"kind": "packet",
+			"channel": "power",
+			"id": 1,
+			"more": false,
+			"payload_hex": "6f703d656e64696e670a6b696e643d73687574646f776e0a0a"
+		},
+		{
+			"kind": "packet",
+			"channel": "power",
+			"id": 2,
+			"more": false,
+			"payload_hex": "6f703d73687574646f776e0a0a"
+		},
+		{
+			"kind": "packet",
+			"channel": "power",
+			"id": 3,
+			"more": false,
+			"payload_hex": "6f703d726573746172740a0a"
+		}
+	],
+	"messages": [
+		{
+			"kind": "message",
+			"channel": "power",
+			"id": 1,
+			"op": "ending",
+			"fields": [
+				[
+					"op",
+					"ending"
+				],
+				[
+					"kind",
+					"shutdown"
+				]
+			],
+			"data_hex": ""
+		},
+		{
+			"kind": "message",
+			"channel": "power",
+			"id": 2,
+			"op": "shutdown",
+			"fields": [
+				[
+					"op",
+					"shutdown"
+				]
+			],
+			"data_hex": ""
+		},
+		{
+			"kind": "message",
+			"channel": "power",
+			"id": 3,
+			"op": "restart",
+			"fields": [
+				[
+					"op",
+					"restart"
+				]
+			],
+			"data_hex": ""
+		}
+	]
+}

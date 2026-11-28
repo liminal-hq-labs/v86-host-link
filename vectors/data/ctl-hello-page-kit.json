@@ -1,0 +1,48 @@
+{
+	"name": "ctl-hello-page-kit",
+	"description": "The page's hello listing the kit's channels, a version 2 and a token no codec knows.",
+	"events": [
+		{
+			"kind": "packet",
+			"channel": "ctl",
+			"id": 0,
+			"more": false,
+			"payload_hex": "6f703d68656c6c6f0a70726f746f3d310a726f6c653d706167650a6170703d686f73742d6c696e6b2f302e312e300a636170733d636c69702c636c69702d68746d6c2c636c69702d706e672c66696c652c74696d652c74696d652d7a6f6e652c646973706c61792c617564696f2c617564696f2e322c617564696f2d7365742c617564696f2d706c61792c706f7765722c706f7765722d73687574646f776e2c7379732c7379732d6370752c6c6f672c706f696e7465722c6675747572652d7468696e670a6d61783d383338383630380a0a"
+		}
+	],
+	"messages": [
+		{
+			"kind": "message",
+			"channel": "ctl",
+			"id": 0,
+			"op": "hello",
+			"fields": [
+				[
+					"op",
+					"hello"
+				],
+				[
+					"proto",
+					"1"
+				],
+				[
+					"role",
+					"page"
+				],
+				[
+					"app",
+					"host-link/0.1.0"
+				],
+				[
+					"caps",
+					"clip,clip-html,clip-png,file,time,time-zone,display,audio,audio.2,audio-set,audio-play,power,power-shutdown,sys,sys-cpu,log,pointer,future-thing"
+				],
+				[
+					"max",
+					"8388608"
+				]
+			],
+			"data_hex": ""
+		}
+	]
+}

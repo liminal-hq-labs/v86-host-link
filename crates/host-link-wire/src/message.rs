@@ -108,7 +108,7 @@ impl<'a> Assembler<'a> {
 	}
 }
 
-/// What the five channels' assemblers report for a packet.
+/// What the channels' assemblers report for a packet.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Output<'m> {
 	None,
@@ -124,14 +124,18 @@ pub enum Output<'m> {
 	},
 }
 
-/// The five channels' assemblers, plus the once-per-message `unknown` reply for a channel the codec does not know.
+/// The channels' assemblers, plus the once-per-message `unknown` reply for a channel the codec does not know (or one this `Mux` has no lane for).
 pub struct Mux<'a> {
+	/// The five channels of the first helpers, in the order of `Channel::index`.
 	lanes: [Assembler<'a>; 5],
+	/// The kit's channels (`audio`, `power`, `sys`, `log`, `pointer`), when the `Mux` was built with a lane for each.
+	more: Option<[Assembler<'a>; Channel::COUNT - 5]>,
 	unknown_id: Option<u32>,
 }
 
 impl<'a> Mux<'a> {
-	/// One buffer per known channel, in the order of `Channel::index`.
+	/// One buffer for each of the five channels of the first helpers, in the order of `Channel::index` (ctl, clip, file, time, display).
+	/// The kit's channels have no lane: their messages are answered `unknown`, as they always were.
 	pub fn new(buffers: [&'a mut [u8]; 5], max: usize) -> Mux<'a> {
 		let [a, b, c, d, e] = buffers;
 		Mux {
@@ -142,12 +146,50 @@ impl<'a> Mux<'a> {
 				Assembler::new(d, max),
 				Assembler::new(e, max),
 			],
+			more: None,
 			unknown_id: None,
 		}
 	}
 
+	/// One buffer for every known channel, in the order of `Channel::index`.
+	pub fn with_lanes(buffers: [&'a mut [u8]; Channel::COUNT], max: usize) -> Mux<'a> {
+		let [a, b, c, d, e, f, g, h, i, j] = buffers;
+		Mux {
+			lanes: [
+				Assembler::new(a, max),
+				Assembler::new(b, max),
+				Assembler::new(c, max),
+				Assembler::new(d, max),
+				Assembler::new(e, max),
+			],
+			more: Some([
+				Assembler::new(f, max),
+				Assembler::new(g, max),
+				Assembler::new(h, max),
+				Assembler::new(i, max),
+				Assembler::new(j, max),
+			]),
+			unknown_id: None,
+		}
+	}
+
+	fn lanes_mut(&mut self) -> impl Iterator<Item = &mut Assembler<'a>> {
+		self.lanes
+			.iter_mut()
+			.chain(self.more.iter_mut().flat_map(|more| more.iter_mut()))
+	}
+
+	/// The lane for a channel, when this `Mux` has one.
+	fn lane(&mut self, channel: Channel) -> Option<&mut Assembler<'a>> {
+		let index = channel.index()?;
+		match index.checked_sub(5) {
+			None => self.lanes.get_mut(index),
+			Some(rest) => self.more.as_mut()?.get_mut(rest),
+		}
+	}
+
 	pub fn reset(&mut self) {
-		for lane in self.lanes.iter_mut() {
+		for lane in self.lanes_mut() {
 			lane.reset();
 		}
 		self.unknown_id = None;
@@ -157,12 +199,13 @@ impl<'a> Mux<'a> {
 	pub fn dropped(&self) -> u32 {
 		self.lanes
 			.iter()
+			.chain(self.more.iter().flat_map(|more| more.iter()))
 			.fold(0u32, |sum, lane| sum.saturating_add(lane.dropped()))
 	}
 
 	/// A packet whose CRC held.
 	pub fn push(&mut self, channel: Channel, id: u32, more: bool, payload: &[u8]) -> Output<'_> {
-		let Some(index) = channel.index() else {
+		if self.lane(channel).is_none() {
 			if self.unknown_id == Some(id) {
 				if !more {
 					self.unknown_id = None;
@@ -175,8 +218,8 @@ impl<'a> Mux<'a> {
 				channel,
 				id,
 			};
-		};
-		let Some(lane) = self.lanes.get_mut(index) else {
+		}
+		let Some(lane) = self.lane(channel) else {
 			return Output::None;
 		};
 		match lane.push(id, more, payload) {
@@ -188,7 +231,7 @@ impl<'a> Mux<'a> {
 
 	/// A packet failed its CRC: drops its message and returns the `crc` error to reply with.
 	pub fn crc_failed(&mut self, channel: Channel, id: u32) -> Output<'_> {
-		if let Some(lane) = channel.index().and_then(|index| self.lanes.get_mut(index)) {
+		if let Some(lane) = self.lane(channel) {
 			lane.poison(id);
 		}
 		Output::Error {

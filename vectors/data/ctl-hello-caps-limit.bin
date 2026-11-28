@@ -1,0 +1,7 @@
+LHQ-PKT 1 ctl 0 E 310 fbd4105b
+op=hello
+proto=1
+role=page
+app=host-link/0.1.0
+caps=clip,file,time,display,x00-fffffffffff,x01-fffffffffff,x02-fffffffffff,x03-fffffffffff,x04-fffffffffff,x05-fffffffffff,x06-fffffffffff,x07-fffffffffff,x08-fffffffffff,x09-fffffffffff,x10-fffffffffff,x11-fffffffffff,zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz
+

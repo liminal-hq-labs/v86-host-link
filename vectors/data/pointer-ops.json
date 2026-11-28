@@ -1,0 +1,64 @@
+{
+	"name": "pointer-ops",
+	"description": "The pointer channel: where the guest's cursor is, and a warp.",
+	"events": [
+		{
+			"kind": "packet",
+			"channel": "pointer",
+			"id": 1,
+			"more": false,
+			"payload_hex": "6f703d61740a783d3531320a793d3338340a0a"
+		},
+		{
+			"kind": "packet",
+			"channel": "pointer",
+			"id": 2,
+			"more": false,
+			"payload_hex": "6f703d776172700a783d300a793d343239343936373239350a0a"
+		}
+	],
+	"messages": [
+		{
+			"kind": "message",
+			"channel": "pointer",
+			"id": 1,
+			"op": "at",
+			"fields": [
+				[
+					"op",
+					"at"
+				],
+				[
+					"x",
+					"512"
+				],
+				[
+					"y",
+					"384"
+				]
+			],
+			"data_hex": ""
+		},
+		{
+			"kind": "message",
+			"channel": "pointer",
+			"id": 2,
+			"op": "warp",
+			"fields": [
+				[
+					"op",
+					"warp"
+				],
+				[
+					"x",
+					"0"
+				],
+				[
+					"y",
+					"4294967295"
+				]
+			],
+			"data_hex": ""
+		}
+	]
+}
