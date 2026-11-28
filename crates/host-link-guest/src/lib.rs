@@ -23,14 +23,19 @@
 #[cfg(test)]
 extern crate std;
 
+pub mod broker;
 pub mod caps;
+pub mod modules;
 pub mod text;
 
+use broker::{channel_names, parse_channels, Broker};
 use caps::{CapsBuf, PageCaps};
 use host_link_wire::{
 	encode_message, encode_packet, Body, BodyWriter, Channel, ErrorCode, Event, Mux, Output,
 	Parser, MAX_PAYLOAD, PROTO,
 };
+use hostlink_modabi::Status;
+use modules::{module_channel, Modules, Refusal};
 
 /// The name `hello` gives the helper.
 pub const APP: &str = "HOSTLINK/0.1.0";
@@ -53,8 +58,19 @@ pub const SET_TIMEOUT_MS: u32 = 15_000;
 /// A half-read frame with nothing more coming is given up after this long (the page restarted mid-packet).
 pub const PARTIAL_MS: u32 = 1_500;
 /// The room for small messages (hello, credit, offer, ok, errors) waiting to be written ahead of any data.
-const URGENT: usize = 1_024;
+const URGENT: usize = 1_536;
 const JOBS: usize = 8;
+/// The most a module's or a tool's message holds once re-encoded (the kit's lanes are 1,024 bytes).
+const INNER: usize = 1_152;
+/// The room for work waiting for the shell (a message for a module, a copy for a window).
+const QUEUE: usize = 3_072;
+/// What precedes each queued entry: kind, channel, slots, a pad byte, a u32 and a u16 length.
+const ENTRY_HEAD: usize = 10;
+/// Lines of the helper's own log kept until a page that listed `log` is there.
+const BOOT_LINES: usize = 4;
+const BOOT_TEXT: usize = 60;
+/// The most a module's `log` line may hold.
+const LOG_TEXT_MAX: usize = 256;
 /// A packet with its header: the most `encode_packet` writes.
 const PACKET_ROOM: usize = MAX_PAYLOAD + 80;
 
@@ -197,6 +213,43 @@ struct State {
 	failed: bool,
 	reset_mux: bool,
 	counters: Counters,
+	modules: Modules,
+	broker: Broker,
+	/// The page's `caps` as it wrote them, for `op=link`.
+	page_text: CapsBuf,
+	queue: [u8; QUEUE],
+	q_head: usize,
+	q_len: usize,
+	boot: BootLog,
+}
+
+/// What the shell does next, taken from the helper's queue with [`Helper::next_task`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TaskKind {
+	/// Hand the body to the module that serves `channel`; `id` is the page's message id.
+	Module,
+	/// Send the body to the windows in `slots` (bit N is the broker's slot N) as `WM_COPYDATA` with `dwData` `NOTICE`.
+	Windows,
+	/// Send the body to the one window `id`, which may not be subscribed (a reply to a request).
+	Window,
+}
+
+/// A piece of work for the shell. The body was copied to the buffer `next_task` was given, `len` bytes of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Task {
+	pub kind: TaskKind,
+	pub channel: Channel,
+	pub id: u32,
+	pub slots: u8,
+	pub len: usize,
+}
+
+/// Lines of the helper's log written before a session: kept (a few) until the page that listed `log` says hello.
+struct BootLog {
+	text: [[u8; BOOT_TEXT]; BOOT_LINES],
+	len: [u8; BOOT_LINES],
+	level: [u8; BOOT_LINES],
+	count: usize,
 }
 
 /// The helper's state over caller-owned buffers: the parser's 4,096-byte payload buffer, a buffer for each channel's reassembly and one for
@@ -219,10 +272,24 @@ pub struct Buffers<'a> {
 impl<'a> Helper<'a> {
 	/// `max` is the largest message the helper accepts (named in `hello`; it should be the clip lane's size).
 	pub fn new(buffers: Buffers<'a>, max: u32) -> Helper<'a> {
+		let mux = Mux::new(buffers.lanes, max as usize);
+		Helper::assemble(buffers.payload, mux, buffers.tx, max)
+	}
+
+	/// As `new`, with a buffer for each of the kit's channels too (`audio`, `power`, `sys`, `log`, `pointer`, in that order), so a module can
+	/// serve one: without them those channels are answered `unknown` (HL-18).
+	pub fn with_kit_lanes(buffers: Buffers<'a>, kit: [&'a mut [u8]; 5], max: u32) -> Helper<'a> {
+		let [a, b, c, d, e] = buffers.lanes;
+		let [f, g, h, i, j] = kit;
+		let mux = Mux::with_lanes([a, b, c, d, e, f, g, h, i, j], max as usize);
+		Helper::assemble(buffers.payload, mux, buffers.tx, max)
+	}
+
+	fn assemble(payload: &'a mut [u8], mux: Mux<'a>, tx: &'a mut [u8], max: u32) -> Helper<'a> {
 		Helper {
-			parser: Parser::new(buffers.payload),
-			mux: Mux::new(buffers.lanes, max as usize),
-			tx: buffers.tx,
+			parser: Parser::new(payload),
+			mux,
+			tx,
 			st: State {
 				urgent: [0; URGENT],
 				urgent_len: 0,
@@ -245,6 +312,18 @@ impl<'a> Helper<'a> {
 				last_rx: 0,
 				failed: false,
 				reset_mux: false,
+				modules: Modules::new(),
+				broker: Broker::new(),
+				page_text: CapsBuf::new(),
+				queue: [0; QUEUE],
+				q_head: 0,
+				q_len: 0,
+				boot: BootLog {
+					text: [[0; BOOT_TEXT]; BOOT_LINES],
+					len: [0; BOOT_LINES],
+					level: [0; BOOT_LINES],
+					count: 0,
+				},
 				counters: Counters {
 					offers: 0,
 					data_messages: 0,
@@ -277,6 +356,96 @@ impl<'a> Helper<'a> {
 	/// Sets the loaded channel modules (`HLAUDIO/0.1.0,...`) `hello` lists in `mods`; diagnostics only.
 	pub fn set_mods(&mut self, mods: CapsBuf) {
 		self.st.mods = mods;
+	}
+
+	/// Takes a loaded module: its channel and features join the helper's `caps`, its file joins `mods`, and an open session hears it at
+	/// once. Nothing changes when it is refused; the shell then frees the module and logs [`Refusal::text`].
+	pub fn add_module(
+		&mut self,
+		stem: &[u8],
+		name: &[u8],
+		version: u16,
+		features: &[u8],
+	) -> Result<Channel, Refusal> {
+		let channel = self.st.modules.add(stem, name, version, features)?;
+		self.st.caps = self.st.modules.caps();
+		self.st.mods = self.st.modules.mods();
+		if self.st.session {
+			self.st.queue_hello();
+		}
+		Ok(channel)
+	}
+
+	/// Whether a loaded module serves the channel.
+	pub fn module_serves(&self, channel: Channel) -> bool {
+		self.st.modules.owns(channel)
+	}
+
+	/// A module sends `body` on `channel` (HostV1.send). [`Status::Refused`] unless a module serves the channel, a session is open and the
+	/// page listed it (HL-16); [`Status::Corrupt`] for bytes that are not a body; [`Status::TooLarge`] when the queue cannot take it now.
+	pub fn module_send(&mut self, channel: &[u8], body: &[u8]) -> Status {
+		let channel = Channel::from_name(channel);
+		if !self.st.modules.owns(channel)
+			|| !self.st.session
+			|| !self.st.page.has_channel(channel, 1)
+		{
+			return Status::Refused;
+		}
+		if Body::parse(body).is_err() {
+			return Status::Corrupt;
+		}
+		if !self.st.queue_small(channel, body) {
+			return Status::TooLarge;
+		}
+		self.st.tap(channel, b"out", body, 0);
+		Status::Ok
+	}
+
+	/// What a module answered to the page's message `id`: anything but [`Status::Ok`] is the page's error reply.
+	pub fn module_result(&mut self, id: u32, status: Status) {
+		let code = match status {
+			Status::Ok => return,
+			Status::Unsupported => ErrorCode::Unknown,
+			Status::Corrupt => ErrorCode::Malformed,
+			Status::TooLarge => ErrorCode::TooLarge,
+			_ => ErrorCode::Refused,
+		};
+		self.st.queue_error(code, id);
+	}
+
+	/// A line for the page's log (`level` 0 error, 1 warning, 2 information). Sent at once when a page that listed `log` is here; before
+	/// any page a few lines are kept for it; otherwise dropped.
+	pub fn log(&mut self, level: u32, text: &[u8]) {
+		self.st.log_line(
+			level,
+			text.get(..text.len().min(LOG_TEXT_MAX)).unwrap_or(&[]),
+		);
+	}
+
+	/// The next piece of work for the shell, its body copied into `out`. `None` when the queue is empty.
+	pub fn next_task(&mut self, out: &mut [u8]) -> Option<Task> {
+		self.st.next_task(out)
+	}
+
+	/// The window in a broker slot, or 0.
+	pub fn subscriber(&self, slot: usize) -> u32 {
+		self.st.broker.window(slot)
+	}
+
+	/// Takes a window off the broker (it is gone, or did not answer).
+	pub fn drop_subscriber(&mut self, window: u32) {
+		self.st.broker.unsubscribe(window);
+	}
+
+	/// How many windows are subscribed.
+	pub fn subscribers(&self) -> usize {
+		self.st.broker.count()
+	}
+
+	/// A request from a tool's window: `from` is the window (the `WM_COPYDATA` sender), `bytes` the data (a body). `alive` says whether a
+	/// window still exists; windows that are gone are dropped first. The answers are queued for `next_task`.
+	pub fn broker_request<F: Fn(u32) -> bool>(&mut self, from: u32, bytes: &[u8], alive: F) {
+		self.st.broker_request(from, bytes, alive);
 	}
 
 	/// What the page's last `hello` listed.
@@ -423,6 +592,16 @@ impl<'a> Helper<'a> {
 	}
 }
 
+/// Writes `body` again into `out` (the codec does not keep the bytes a body came from) and returns what was written.
+fn copy_body<'o>(body: &Body<'_>, out: &'o mut [u8]) -> Option<&'o [u8]> {
+	let mut w = BodyWriter::new(out, body.op()).ok()?;
+	for (key, value) in body.fields().skip(1) {
+		w.put(key, value).ok()?;
+	}
+	let n = w.finish(body.data()).ok()?;
+	out.get(..n)
+}
+
 impl State {
 	fn fail(&mut self) {
 		self.failed = true;
@@ -438,7 +617,7 @@ impl State {
 	}
 
 	/// Queues a small message (one that fits a packet) behind whatever small messages wait, ahead of any data.
-	fn queue_small(&mut self, channel: Channel, body: &[u8]) {
+	fn queue_small(&mut self, channel: Channel, body: &[u8]) -> bool {
 		let id = self.take_id();
 		let used = self.urgent_len;
 		let encoded = self
@@ -446,8 +625,14 @@ impl State {
 			.get_mut(used..)
 			.map(|room| encode_message(room, channel, id, body));
 		match encoded {
-			Some(Ok(n)) => self.urgent_len = used + n,
-			_ => self.counters.lost += 1,
+			Some(Ok(n)) => {
+				self.urgent_len = used + n;
+				true
+			}
+			_ => {
+				self.counters.lost += 1;
+				false
+			}
 		}
 	}
 
@@ -709,10 +894,289 @@ impl State {
 		now: u32,
 	) {
 		match channel {
-			Channel::Ctl => self.control(id, body, clip),
+			Channel::Ctl => {
+				self.control(id, body, clip);
+				self.tap_body(channel, body, 0);
+			}
 			Channel::Clip => self.clipboard(id, body, clip, now),
+			channel if module_channel(channel) => self.route_to_module(channel, id, body),
 			_ => self.queue_error(ErrorCode::Unknown, id),
 		}
+	}
+
+	/// The page's message for the module that serves `channel`: queued for the shell, and copied to the windows subscribed to it.
+	fn route_to_module(&mut self, channel: Channel, id: u32, body: &Body<'_>) {
+		if !self.modules.owns(channel) {
+			self.queue_error(ErrorCode::Unknown, id);
+			return;
+		}
+		if !self.session {
+			return;
+		}
+		if !self.page.has_channel(channel, 1) {
+			// Understood and declined: the page did not list the channel (HL-16).
+			self.queue_error(ErrorCode::Refused, id);
+			return;
+		}
+		let mut inner = [0u8; INNER];
+		let Some(bytes) = copy_body(body, &mut inner) else {
+			self.queue_error(ErrorCode::TooLarge, id);
+			return;
+		};
+		self.push_task(TaskKind::Module, channel.index(), 0, id, bytes);
+		self.tap(channel, b"in", bytes, 0);
+	}
+
+	/// Copies a message of the page's to the windows subscribed to its channel, `except` the slots named.
+	fn tap_body(&mut self, channel: Channel, body: &Body<'_>, except: u8) {
+		if self.broker.slots_for(channel) & !except == 0 {
+			return;
+		}
+		let mut inner = [0u8; INNER];
+		if let Some(bytes) = copy_body(body, &mut inner) {
+			self.tap(channel, b"in", bytes, except);
+		}
+	}
+
+	/// Wraps a message (`op=msg`, `channel`, `dir` `in` for the page's, `out` for the guest's; the message is the data) and queues it for the
+	/// windows subscribed to the channel, `except` the slots named.
+	fn tap(&mut self, channel: Channel, dir: &[u8], inner: &[u8], except: u8) {
+		let slots = self.broker.slots_for(channel) & !except;
+		if slots == 0 {
+			return;
+		}
+		let mut wrapper = [0u8; INNER + 96];
+		let built = (|| {
+			let mut w = BodyWriter::new(&mut wrapper, b"msg").ok()?;
+			w.put(b"channel", channel.name().as_bytes()).ok()?;
+			w.put(b"dir", dir).ok()?;
+			w.finish(inner).ok()
+		})();
+		if let Some(bytes) = built.and_then(|n| wrapper.get(..n)) {
+			self.push_task(TaskKind::Windows, None, slots, 0, bytes);
+		}
+	}
+
+	fn push_task(
+		&mut self,
+		kind: TaskKind,
+		channel: Option<usize>,
+		slots: u8,
+		id: u32,
+		bytes: &[u8],
+	) {
+		let at = self.q_len;
+		let end = at + ENTRY_HEAD + bytes.len();
+		let Some(room) = self.queue.get_mut(at..end) else {
+			self.counters.lost += 1;
+			return;
+		};
+		let kind = match kind {
+			TaskKind::Module => 0u8,
+			TaskKind::Windows => 1,
+			TaskKind::Window => 2,
+		};
+		let [i0, i1, i2, i3] = id.to_le_bytes();
+		let [l0, l1] = (bytes.len() as u16).to_le_bytes();
+		let channel = channel.map_or(0xFF, |index| index as u8);
+		let (head, rest) = room.split_at_mut(ENTRY_HEAD);
+		head.copy_from_slice(&[kind, channel, slots, 0, i0, i1, i2, i3, l0, l1]);
+		rest.copy_from_slice(bytes);
+		self.q_len = end;
+	}
+
+	fn next_task(&mut self, out: &mut [u8]) -> Option<Task> {
+		loop {
+			if self.q_head >= self.q_len {
+				self.q_head = 0;
+				self.q_len = 0;
+				return None;
+			}
+			let entry = self.queue.get(self.q_head..self.q_len)?;
+			let (head, rest) = entry.split_at_checked(ENTRY_HEAD)?;
+			let &[kind, channel, slots, _, i0, i1, i2, i3, l0, l1] = head else {
+				return None;
+			};
+			let len = usize::from(u16::from_le_bytes([l0, l1]));
+			let bytes = rest.get(..len)?;
+			self.q_head += ENTRY_HEAD + len;
+			let Some(slot) = out.get_mut(..len) else {
+				continue;
+			};
+			slot.copy_from_slice(bytes);
+			let kind = match kind {
+				0 => TaskKind::Module,
+				1 => TaskKind::Windows,
+				_ => TaskKind::Window,
+			};
+			let channel = Channel::PRIORITY
+				.into_iter()
+				.find(|c| c.index() == Some(usize::from(channel)))
+				.unwrap_or(Channel::Unknown);
+			return Some(Task {
+				kind,
+				channel,
+				id: u32::from_le_bytes([i0, i1, i2, i3]),
+				slots,
+				len,
+			});
+		}
+	}
+
+	/// `op=link`, with the page's `caps` when it is up, for the windows in `slots`.
+	fn link_notice(&mut self, slots: u8) {
+		if slots == 0 {
+			return;
+		}
+		let mut scratch = [0u8; 320];
+		let up = self.session;
+		let built = (|| {
+			let mut w = BodyWriter::new(&mut scratch, b"link").ok()?;
+			w.put(b"state", if up { b"up" } else { b"down" }).ok()?;
+			w.put(b"caps", if up { self.page_text.as_bytes() } else { b"" })
+				.ok()?;
+			w.finish(&[]).ok()
+		})();
+		if let Some(bytes) = built.and_then(|n| scratch.get(..n)) {
+			self.push_task(TaskKind::Windows, None, slots, 0, bytes);
+		}
+	}
+
+	/// A body for one window: the answer to a request.
+	fn reply(&mut self, window: u32, op: &[u8], code: Option<&[u8]>, channels: Option<u16>) {
+		let mut scratch = [0u8; 160];
+		let count = self.broker.count() as u32;
+		let built = (|| {
+			let mut w = BodyWriter::new(&mut scratch, op).ok()?;
+			if let Some(code) = code {
+				w.put(b"code", code).ok()?;
+			}
+			if let Some(mask) = channels {
+				let mut names = [0u8; 96];
+				let n = channel_names(mask, &mut names);
+				w.put(b"channels", names.get(..n)?).ok()?;
+				w.put_u32(b"n", count).ok()?;
+			}
+			w.finish(&[]).ok()
+		})();
+		if let Some(bytes) = built.and_then(|n| scratch.get(..n)) {
+			self.push_task(TaskKind::Window, None, 0, window, bytes);
+		}
+	}
+
+	fn broker_request<F: Fn(u32) -> bool>(&mut self, from: u32, bytes: &[u8], alive: F) {
+		self.broker.sweep(&alive);
+		let Ok(body) = Body::parse(bytes) else {
+			self.reply(from, b"error", Some(b"malformed"), None);
+			return;
+		};
+		if from == 0 {
+			return;
+		}
+		match body.op() {
+			b"subscribe" => {
+				let mask = body.get(b"channels").map_or(0, parse_channels);
+				match self.broker.subscribe(from, mask) {
+					Ok(slot) => {
+						self.reply(from, b"subscribed", None, Some(mask));
+						self.link_notice(1 << slot);
+					}
+					Err(_) => self.reply(from, b"error", Some(b"full"), None),
+				}
+			}
+			b"unsubscribe" => {
+				self.broker.unsubscribe(from);
+				self.reply(from, b"unsubscribed", None, Some(0));
+			}
+			b"send" => {
+				let code = self.broker_send(from, &body);
+				if let Some(code) = code {
+					self.reply(from, b"error", Some(code), None);
+				}
+			}
+			_ => self.reply(from, b"error", Some(b"unknown"), None),
+		}
+	}
+
+	/// A subscribed window's message for the page. `None` when it was sent, else the error code to answer with.
+	fn broker_send(&mut self, from: u32, body: &Body<'_>) -> Option<&'static [u8]> {
+		let channel = Channel::from_name(body.get(b"channel").unwrap_or(&[]));
+		let Some(index) = channel.index() else {
+			return Some(b"unknown");
+		};
+		let slot = self.broker.slot_of(from);
+		// Never the clipboard (the helper's own), files, or the link's own control; only a channel the window subscribed to.
+		let allowed = !matches!(channel, Channel::Clip | Channel::File | Channel::Ctl)
+			&& self.broker.channels_of(from) & (1 << index) != 0;
+		if !allowed || !self.session || !self.page.has_channel(channel, 1) {
+			return Some(b"refused");
+		}
+		let inner = body.data();
+		if Body::parse(inner).is_err() {
+			return Some(b"malformed");
+		}
+		if !self.queue_small(channel, inner) {
+			return Some(b"too-large");
+		}
+		self.tap(channel, b"out", inner, slot.map_or(0, |slot| 1 << slot));
+		None
+	}
+
+	/// A line for the log: sent now, kept for a page that will list `log`, or dropped.
+	fn log_line(&mut self, level: u32, text: &[u8]) {
+		if self.session {
+			if self.page.has_channel(Channel::Log, 1) {
+				self.send_log(level, text);
+			}
+			return;
+		}
+		let at = self.boot.count;
+		let cut = text.len().min(BOOT_TEXT);
+		if let (Some(line), Some(len), Some(lvl), Some(source)) = (
+			self.boot.text.get_mut(at),
+			self.boot.len.get_mut(at),
+			self.boot.level.get_mut(at),
+			text.get(..cut),
+		) {
+			if let Some(room) = line.get_mut(..cut) {
+				room.copy_from_slice(source);
+			}
+			*len = cut as u8;
+			*lvl = level.min(2) as u8;
+			self.boot.count += 1;
+		}
+	}
+
+	fn send_log(&mut self, level: u32, text: &[u8]) {
+		let mut scratch = [0u8; LOG_TEXT_MAX + 96];
+		let built = (|| {
+			let mut w = BodyWriter::new(&mut scratch, b"line").ok()?;
+			let name: &[u8] = match level {
+				0 => b"error",
+				1 => b"warn",
+				_ => b"info",
+			};
+			w.put(b"level", name).ok()?;
+			w.put(b"src", b"hostlink").ok()?;
+			w.finish(text).ok()
+		})();
+		if let Some(bytes) = built.and_then(|n| scratch.get(..n)) {
+			self.queue_small(Channel::Log, bytes);
+		}
+	}
+
+	/// A page that has said hello: what the helper logged before it, if the page wants it, goes out once.
+	fn flush_boot(&mut self) {
+		let wanted = self.page.has_channel(Channel::Log, 1);
+		for at in 0..self.boot.count {
+			let len = self.boot.len.get(at).copied().map_or(0, usize::from);
+			let level = self.boot.level.get(at).copied().map_or(0, u32::from);
+			let line = self.boot.text.get(at).copied().unwrap_or([0; BOOT_TEXT]);
+			if let (true, Some(text)) = (wanted, line.get(..len)) {
+				self.send_log(level, text);
+			}
+		}
+		self.boot.count = 0;
 	}
 
 	fn control<C: Clipboard>(&mut self, id: u32, body: &Body<'_>, clip: &mut C) {
@@ -731,13 +1195,18 @@ impl State {
 				if proto > PROTO {
 					self.session = false;
 					self.queue_error(ErrorCode::Version, id);
+					let all = self.broker.all_slots();
+					self.link_notice(all);
 					return;
 				}
 				self.session = true;
-				self.page = body
-					.get(b"caps")
-					.map_or_else(PageCaps::legacy, PageCaps::parse);
+				let caps = body.get(b"caps");
+				self.page = caps.map_or_else(PageCaps::legacy, PageCaps::parse);
+				self.page_text = CapsBuf::from_static(caps.unwrap_or(b"clip,file,time,display"));
 				self.queue_hello();
+				self.flush_boot();
+				let all = self.broker.all_slots();
+				self.link_notice(all);
 			}
 			b"pause" | b"resume" => {
 				if body.get(b"channel") == Some(b"clip") {
@@ -748,6 +1217,8 @@ impl State {
 			b"bye" => {
 				self.session = false;
 				self.clip_paused = false;
+				let all = self.broker.all_slots();
+				self.link_notice(all);
 			}
 			// `credit` is the page's to receive, not ours; anything else is not understood.
 			b"credit" => {}

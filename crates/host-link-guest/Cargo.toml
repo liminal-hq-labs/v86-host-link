@@ -8,3 +8,4 @@ description = "The ReactOS demo's link helper, minus the Win32 calls: the clipbo
 
 [dependencies]
 host-link-wire = { path = "../host-link-wire" }
+hostlink-modabi = { path = "../hostlink-modabi" }
