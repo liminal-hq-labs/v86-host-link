@@ -2,6 +2,12 @@
 
 Newest first. Each entry says what is done, where its evidence is (`~/Documents/Liminal HQ/v86-host-link/`) and what is next.
 
+## 2026-11-28 — Phase 4: the Windows setup and the Host Link Kit CD, first cut
+
+- **Done.** WP-KIT-7a: `kit/win32/` is a Liminal Installer project built with a pinned export of the installer (`bf44a32`, `kit/win32/liminst.rev`, `kit/tools/fetch-liminst.sh`), with the **Host link** component and the other three written as one-line enables; `kit/build-disc.sh` makes `hostlink-kit.iso` (235,520 bytes, ISO 9660 and Joliet, by `xorriso` because the installer's media builder is not built) and a floppy image, with `AUTORUN.INF`, `README.TXT`, `LICENSE.TXT`, `WIN32\SETUP.EXE`, `SETUP.LPK` and an icon drawn from `kit/art/hlkit.svg`. Level 3 (`make kit-e2e`): in a restored ReactOS, the CD goes in, `D:\WIN32\SETUP.EXE` runs through the Run dialog, the wizard is driven by keyboard, Host Link starts from the Start menu and the link comes up in 0.6 s, and Add/Remove Programs removes it — 14 of 14 in Chromium and in Firefox. Evidence: `phase-4-kit-disc/`.
+- **Found.** ReactOS does not auto-run the disc. Uninstalling while the helper runs (or after it ran) is refused with Windows error 5 and leaves the install whole; the helper's `/quit` (WP-KIT-5) and, from the installer, a pre-uninstall command, shortcut arguments and delete-at-restart are needed (KIT-7). The installer has no `startup` place (INS-30, queued with its lead), so the setup's last page says how to start Host Link.
+- **Next.** WP-KIT-4 (audio) and WP-KIT-5 (power, sys, log, `/quit`) are running; then WP-KIT-6 (the tray tool) and vendoring into Quill.
+
 ## 2026-11-28 — Phase 3: channel modules and the broker
 
 - **Done.** WP-KIT-3: `crates/hostlink-modabi` (the module contract, layouts tested); the pinned runtime builds in the Win32 workspace with `hostlink-modabi` (its local changes in `PROVENANCE.md`); `HOSTLINK.EXE` loads `HLAUDIO.DLL`, `HLSYS.DLL` and `HLTEST.DLL` from beside itself, lists their channels in `caps` and names them in `mods`, routes messages to them, and serves up to four window tools by `WM_COPYDATA`; a test module `HLTEST.DLL` and a test client `HLBRK.EXE`. The helper repeats its `hello` until a page answers (HL-22), which ends the 5 s wait seen in WP-DEMO-1. Wine (with the test-only `wine-poll` feature): 28 of 28 module and broker checks, 34 sessions pass and 3 are skipped; ReactOS in v86: 14 of 14 in Chromium and in Firefox, with `HLTEST.DLL` loaded from the CD and answering `sys get`. Evidence: `phase-3-modules/`.
