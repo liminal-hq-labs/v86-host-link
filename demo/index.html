@@ -1,0 +1,59 @@
+<!doctype html>
+<!--
+	The demo page: a v86 machine restored from a manifest, with the host link attached and its diagnostics beside it.
+
+	(c) Copyright 2026 Liminal HQ, Scott Morris
+	SPDX-License-Identifier: Apache-2.0 OR MIT
+-->
+<html lang="en-CA">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="color-scheme" content="dark light" />
+		<title>v86 Host Link demo</title>
+		<link rel="icon" href="data:," />
+		<link rel="stylesheet" href="demo.css" />
+	</head>
+	<body>
+		<header>
+			<h1 data-text="title"></h1>
+			<p data-text="intro"></p>
+		</header>
+		<main>
+			<section class="stage" aria-label="Machine">
+				<div id="screen" data-screen>
+					<div style="white-space: pre; font: 14px monospace"></div>
+					<canvas style="display: none"></canvas>
+				</div>
+				<p class="status" data-status role="status"></p>
+			</section>
+			<aside>
+				<section class="panel" aria-labelledby="diag-title">
+					<h2 id="diag-title" data-text="diagnostics"></h2>
+					<dl class="rows" data-rows></dl>
+				</section>
+				<section class="panel" aria-labelledby="clip-title">
+					<h2 id="clip-title" data-text="clipboard"></h2>
+					<label for="clip-text" data-text="textLabel"></label>
+					<textarea id="clip-text" data-clip-text rows="4" spellcheck="false"></textarea>
+					<div class="buttons">
+						<button type="button" data-send data-text="send"></button>
+						<button type="button" data-read data-text="read"></button>
+					</div>
+					<p class="note" data-clip-note role="status"></p>
+				</section>
+				<section class="panel" aria-labelledby="media-title">
+					<h2 id="media-title" data-text="media"></h2>
+					<label for="media-kind" data-text="mediaLabel"></label>
+					<select id="media-kind" data-media></select>
+					<div class="buttons">
+						<button type="button" data-insert data-text="insert"></button>
+						<button type="button" data-eject data-text="eject"></button>
+					</div>
+					<p class="note" data-media-note role="status"></p>
+				</section>
+			</aside>
+		</main>
+		<script type="module" src="demo.js"></script>
+	</body>
+</html>

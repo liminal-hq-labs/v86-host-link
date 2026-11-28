@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Builds the demo's test media from helpers/win32/dist into harness/media/: HOSTLINK.ISO (a Joliet CD) and HOSTLINK.IMG (a 1.44 MB FAT floppy).
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+#
+# usage: bash harness/make-test-media.sh      (build the helpers first: `make win32`)
+# Each holds HOSTLINK.EXE and HLCLIP.EXE, the way the kit's disc will carry the helper.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+dist="$root/helpers/win32/dist"
+out="$root/harness/media"
+for f in HOSTLINK.EXE HLCLIP.EXE; do
+	[ -f "$dist/$f" ] || { echo "make-test-media: $dist/$f is missing; run helpers/win32/build.sh first" >&2; exit 1; }
+done
+mkdir -p "$out"
+
+stage="$(mktemp -d)"
+trap 'rm -rf "$stage"' EXIT
+cp "$dist/HOSTLINK.EXE" "$dist/HLCLIP.EXE" "$stage/"
+
+xorriso -as mkisofs -quiet -J -r -V HOSTLINK -o "$out/HOSTLINK.ISO" "$stage"
+rm -f "$out/HOSTLINK.IMG"
+mformat -C -f 1440 -v HOSTLINK -i "$out/HOSTLINK.IMG" ::
+mcopy -i "$out/HOSTLINK.IMG" "$stage/HOSTLINK.EXE" "$stage/HLCLIP.EXE" ::
+ls -l "$out"

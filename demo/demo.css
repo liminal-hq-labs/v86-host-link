@@ -1,0 +1,235 @@
+/*
+ * The demo page's styles: the Patch cable palette (signal teal for the link and the page, cable copper for the guest's tools) as custom properties.
+ *
+ * (c) Copyright 2026 Liminal HQ, Scott Morris
+ * SPDX-License-Identifier: Apache-2.0 OR MIT
+ */
+
+:root {
+	--bg: #07090b;
+	--surface: #0d1315;
+	--raise: #141c1f;
+	--line: #1f2a2e;
+	--line-strong: #2d3b40;
+	--ink: #e4e9e9;
+	--ink-2: #aab7b9;
+	--muted: #7d8c8f;
+	--head: #ffffff;
+	--teal: #3fd9b4;
+	--teal-tint: #12302a;
+	--copper: #e9a066;
+	--copper-tint: #33241a;
+	--go: #2ec66a;
+	--nogo: #f87189;
+	--nogo-tint: #3a161e;
+	--warn: #fbbf24;
+	--f-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	--f-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+	color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+	:root:not([data-theme="dark"]) {
+		--bg: #f7f8f5;
+		--surface: #ffffff;
+		--raise: #eef2ef;
+		--line: #dde3df;
+		--line-strong: #c3cdc8;
+		--ink: #172224;
+		--ink-2: #3c4c4f;
+		--muted: #5a6a6d;
+		--head: #0b1416;
+		--teal: #0c7a64;
+		--teal-tint: #dcf2ec;
+		--copper: #9a5419;
+		--copper-tint: #f6e7da;
+		--go: #15803d;
+		--nogo: #be123c;
+		--nogo-tint: #fbe1e6;
+		--warn: #92600a;
+		color-scheme: light;
+	}
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--ink);
+	font: 15px/1.5 var(--f-body);
+}
+
+header,
+main {
+	max-width: 1280px;
+	margin: 0 auto;
+	padding: 0 16px;
+}
+
+h1,
+h2 {
+	color: var(--head);
+	margin: 0;
+	letter-spacing: -0.01em;
+}
+
+h1 {
+	padding-top: 20px;
+	font-size: 1.5rem;
+}
+
+h2 {
+	font-size: 1rem;
+	margin-bottom: 8px;
+}
+
+header p {
+	color: var(--ink-2);
+	margin: 4px 0 16px;
+}
+
+main {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+	gap: 16px;
+	padding-bottom: 24px;
+	align-items: start;
+}
+
+@media (max-width: 860px) {
+	main {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.stage,
+.panel {
+	background: var(--surface);
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	padding: 12px;
+}
+
+aside {
+	display: grid;
+	gap: 12px;
+}
+
+[data-screen] {
+	background: #000;
+	border-radius: 4px;
+	overflow: auto;
+	line-height: 0;
+}
+
+[data-screen] canvas {
+	max-width: 100%;
+	height: auto;
+}
+
+.status,
+.note {
+	color: var(--muted);
+	margin: 8px 0 0;
+	min-height: 1.5em;
+}
+
+.rows {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: 4px 12px;
+	margin: 0;
+}
+
+.rows dt {
+	color: var(--muted);
+}
+
+.rows dd {
+	margin: 0;
+	font-family: var(--f-mono);
+	font-size: 0.86rem;
+	overflow-wrap: anywhere;
+}
+
+.rows [data-row="link"] {
+	color: var(--teal);
+}
+
+.rows [data-row="link"][data-state="waiting"],
+.rows [data-row="link"][data-state="closed"] {
+	color: var(--muted);
+}
+
+.rows [data-row="link"][data-state="stalled"],
+.rows [data-row="link"][data-state="version"] {
+	color: var(--warn);
+}
+
+.rows [data-row="helper"],
+.rows [data-row="offer"] {
+	color: var(--copper);
+}
+
+.rows [data-row="errors"][data-bad="true"] {
+	color: var(--nogo);
+}
+
+label {
+	display: block;
+	color: var(--ink-2);
+	margin-bottom: 4px;
+}
+
+textarea,
+select {
+	width: 100%;
+	background: var(--raise);
+	color: var(--ink);
+	border: 1px solid var(--line-strong);
+	border-radius: 4px;
+	padding: 6px 8px;
+	font: inherit;
+}
+
+textarea {
+	font-family: var(--f-mono);
+	resize: vertical;
+}
+
+.buttons {
+	display: flex;
+	gap: 8px;
+	margin-top: 8px;
+	flex-wrap: wrap;
+}
+
+button {
+	background: var(--teal-tint);
+	color: var(--teal);
+	border: 1px solid var(--teal);
+	border-radius: 4px;
+	padding: 6px 12px;
+	font: inherit;
+	cursor: pointer;
+}
+
+button[data-insert],
+button[data-eject] {
+	background: var(--copper-tint);
+	color: var(--copper);
+	border-color: var(--copper);
+}
+
+button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+:focus-visible {
+	outline: 2px solid var(--teal);
+	outline-offset: 2px;
+}

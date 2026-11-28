@@ -3,7 +3,7 @@
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
-.PHONY: validate fmt clippy test vectors page win32 headers lint-docker markdown shell actionlint
+.PHONY: validate fmt clippy test vectors page win32 headers lint-docker markdown shell actionlint demo e2e
 
 validate: fmt clippy test vectors page win32 headers
 	@echo "validate: ok"
@@ -54,3 +54,16 @@ shell:
 
 actionlint:
 	docker run --rm -v "$(CURDIR):/repo" -w /repo rhysd/actionlint
+
+# The demo page on 127.0.0.1 (PORT 8180 to 8199, default 8180); needs the fetched emulator. Not part of `validate`.
+demo:
+	bash scripts/fetch-v86.sh
+	bun demo/serve.ts
+
+# The end-to-end check: a ReactOS guest in headless Chromium and Firefox with the helper from the test media. Not part of `validate`.
+e2e: win32
+	bash scripts/fetch-v86.sh
+	bash harness/make-test-media.sh
+	cd harness && bun install --frozen-lockfile
+	cd harness && bun check-demo.ts
+	cd harness && BROWSER=firefox bun check-demo.ts

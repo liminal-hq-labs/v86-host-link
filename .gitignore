@@ -23,3 +23,10 @@ __pycache__/
 *.swp
 .vscode/
 .idea/
+
+# The demo: the fetched emulator, the server's PID file, and the harness's test media, packages and run output
+/demo/vendor/
+/demo/serve.pid
+/harness/media/
+/harness/node_modules/
+/harness/out/
