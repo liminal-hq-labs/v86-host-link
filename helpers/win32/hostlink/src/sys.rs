@@ -15,6 +15,9 @@ pub const WM_ENDSESSION: u32 = 0x0016;
 pub const WM_DRAWCLIPBOARD: u32 = 0x0308;
 pub const WM_CHANGECBCHAIN: u32 = 0x030D;
 pub const WM_QUIT: u32 = 0x0012;
+pub const WM_COPYDATA: u32 = 0x004A;
+/// `SMTO_ABORTIFHUNG`: do not wait for a window whose thread is hung.
+pub const SMTO_ABORTIFHUNG: u32 = 2;
 pub const WS_POPUP: u32 = 0x8000_0000;
 pub const GENERIC_READ: u32 = 0x8000_0000;
 pub const GENERIC_WRITE: u32 = 0x4000_0000;
@@ -51,6 +54,14 @@ pub struct WndClassA {
 	pub background: Handle,
 	pub menu_name: *const u8,
 	pub class_name: *const u8,
+}
+
+/// `COPYDATASTRUCT`: what `WM_COPYDATA` carries between processes.
+#[repr(C)]
+pub struct CopyData {
+	pub data: usize,
+	pub len: u32,
+	pub bytes: *const u8,
 }
 
 #[repr(C)]
@@ -165,6 +176,16 @@ extern "system" {
 	pub fn PostQuitMessage(code: i32);
 	pub fn PostMessageA(hwnd: Handle, msg: u32, wparam: usize, lparam: isize) -> i32;
 	pub fn SendMessageA(hwnd: Handle, msg: u32, wparam: usize, lparam: isize) -> isize;
+	pub fn SendMessageTimeoutA(
+		hwnd: Handle,
+		msg: u32,
+		wparam: usize,
+		lparam: isize,
+		flags: u32,
+		ms: u32,
+		result: *mut usize,
+	) -> isize;
+	pub fn IsWindow(hwnd: Handle) -> i32;
 	pub fn MsgWaitForMultipleObjects(count: u32, handles: *const Handle, all: i32, ms: u32, mask: u32) -> u32;
 	pub fn SetClipboardViewer(hwnd: Handle) -> Handle;
 	pub fn ChangeClipboardChain(hwnd: Handle, next: Handle) -> i32;

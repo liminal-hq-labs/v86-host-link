@@ -134,10 +134,30 @@ try {
 	await shot("03-panel-up", "panel");
 	await shot("04-guest-helper-started", "guest");
 
-	// The helper's first hello can arrive before it is reading its port, so the page's reply is lost and the helper says hello again after its
-	// 5 s retry. Let that settle before the first clipboard message, and count the hellos the page heard.
-	await sleep(8000);
-	record("helper-hello-settled", true, { packetsIn: (await stats()).packetsIn, bytesIn: (await stats()).bytesIn });
+	// The guest's serial driver can lose the page's answering hello, so the helper says hello again each second until a page has answered
+	// (SPEC.md "Hello"); the page's own 5 s retry is no longer what ends the wait. Two helper hellos at least have arrived once it is settled
+	// (the first, and the answer to the page's hello), within 2.5 s.
+	await sleep(2500);
+	const settled = await stats();
+	record("helper-hello-settled", settled.packetsIn >= 2, { packetsIn: settled.packetsIn, bytesIn: settled.bytesIn, helloMs: settled.helloMs });
+
+	// 3b. The helper's module: HLTEST.DLL beside it on the disc is loaded, so `hello` lists its channel and file. With `sys` listed by the
+	// page, the module answers `sys get`.
+	if (media === "cdrom") {
+		// The helper keeps its own log lines (a module it refused, and why) until a page that lists `log` says hello.
+		await page.evaluate(() => window.demo.link.setCaps(["clip", "file", "time", "display", "log"]));
+		await sleep(2000);
+		const lines = await page.evaluate(() => window.demo.log.filter((m: any) => m.channel === "log").map((m: any) => new TextDecoder().decode(m.data)));
+		record("helper-log-lines", true, { lines });
+		record("helper-lists-its-module", settled.peer.caps.includes("sys") && settled.peer.caps.includes("sys-cpu") && settled.peer.mods.includes("HLTEST/0.1.0"), { caps: settled.peer.caps, mods: settled.peer.mods });
+		await page.evaluate(() => window.demo.link.setCaps(["clip", "file", "time", "display", "sys"]));
+		await sleep(1500);
+		const logBefore = await page.evaluate(() => window.demo.log.length);
+		await page.evaluate(() => window.demo.link.send("sys", "get"));
+		const sysMs = await until("sys info", (n: number) => window.demo.log.slice(n).some((m: any) => m.channel === "sys" && m.op === "info"), 15000, logBefore);
+		const info = await page.evaluate((n: number) => window.demo.log.slice(n).find((m: any) => m.channel === "sys" && m.op === "info")?.fields ?? null, logBefore);
+		record("module-answers-sys-get", sysMs !== null && info?.os === "HLTEST" && info?.app === "HLTEST/0.1.0", { sysMs, info });
+	}
 
 	// 4. Page to guest: the text box and its button, then Notepad's paste shows what the PC clipboard now holds.
 	await page.fill("[data-clip-text]", sample);

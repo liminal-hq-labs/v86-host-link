@@ -335,7 +335,7 @@ jobs:
         working-directory: helpers/win32
         env:
           RUSTC_BOOTSTRAP: '1'
-        run: cargo clippy --release --locked -p hostlink-exe -- -D warnings -A clippy::manual_c_str_literals
+        run: cargo clippy --release --locked --workspace -- -D warnings -A clippy::manual_c_str_literals
 
   win32-build:
     name: Win32 helpers
@@ -365,8 +365,8 @@ jobs:
         with:
           shared-key: v86-host-link-win32
 
-      # The build fails when HOSTLINK.EXE is over its 24 KiB budget.
-      - name: Build HOSTLINK.EXE and HLCLIP.EXE
+      # The build fails when HOSTLINK.EXE, a module or HLBRK.EXE is over its budget (helpers/win32/build.sh, docs/decisions.md WIN-2).
+      - name: Build HOSTLINK.EXE, HLCLIP.EXE and the test pieces
         run: bash helpers/win32/build.sh
 
       - name: Check the imports against the allowlist
@@ -377,3 +377,50 @@ jobs:
 
       - name: Print the normalised digests
         run: python3 -I helpers/win32/tools/pe-digest.py helpers/win32/dist/HOSTLINK.EXE helpers/win32/dist/HLCLIP.EXE
+
+      - name: Check each module's image, imports and instructions
+        run: make win32-images
+
+  wine-modules:
+    name: Modules and broker under Wine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain, the LLVM tools, Wine and Xvfb
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup component add rust-src
+          sudo dpkg --add-architecture i386
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lld llvm wine wine32:i386 xvfb
+          # Ubuntu names the tools with a version; the scripts look for the plain names.
+          mkdir -p "$HOME/bin"
+          for t in lld-link llvm-objdump llvm-readobj; do
+            command -v "$t" > /dev/null || ln -s "$(printf '%s\n' /usr/lib/llvm-*/bin/"$t" | tail -1)" "$HOME/bin/$t"
+          done
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Cache Rust build output
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: v86-host-link-win32
+
+      - name: Build the helper, the test module and the test client
+        run: bash helpers/win32/build.sh
+
+      # The helper under test reads COM1 without OVERLAPPED (the `wine-poll` build): Wine cannot complete an overlapped read on a pty (CI-6).
+      - name: Run the loader and broker checks
+        run: bash helpers/win32/tools/wine-hostlink-modules.sh --log "$RUNNER_TEMP/wine-hostlink-modules.log"
+
+      - name: Upload the run's log
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: wine-hostlink-modules-log
+          path: ${{ runner.temp }}/wine-hostlink-modules.log
+          if-no-files-found: ignore

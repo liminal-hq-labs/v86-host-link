@@ -7,6 +7,7 @@ name = "host-link-guest"
 version = "0.0.0"
 dependencies = [
  "host-link-wire",
+ "hostlink-modabi",
 ]
 
 [[package]]
@@ -14,8 +15,38 @@ name = "host-link-wire"
 version = "0.0.0"
 
 [[package]]
+name = "hostlink-brk"
+version = "0.0.0"
+dependencies = [
+ "hostlink-modabi",
+ "quill-w32rt",
+]
+
+[[package]]
 name = "hostlink-exe"
 version = "0.0.0"
 dependencies = [
  "host-link-guest",
+ "hostlink-modabi",
+ "quill-w32rt",
+]
+
+[[package]]
+name = "hostlink-mod-test"
+version = "0.0.0"
+dependencies = [
+ "host-link-wire",
+ "hostlink-modabi",
+ "quill-w32rt",
+]
+
+[[package]]
+name = "hostlink-modabi"
+version = "0.0.0"
+
+[[package]]
+name = "quill-w32rt"
+version = "0.0.0"
+dependencies = [
+ "hostlink-modabi",
 ]

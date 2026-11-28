@@ -7,9 +7,11 @@ kernel32.dll!CreateEventA
 kernel32.dll!CreateFileA
 kernel32.dll!CreateMutexA
 kernel32.dll!ExitProcess
+kernel32.dll!FreeLibrary
 kernel32.dll!GetCommandLineA
 kernel32.dll!GetCommState
 kernel32.dll!GetLastError
+kernel32.dll!GetModuleFileNameA
 kernel32.dll!GetModuleHandleA
 kernel32.dll!GetOverlappedResult
 kernel32.dll!GetProcAddress
@@ -19,10 +21,12 @@ kernel32.dll!GlobalFree
 kernel32.dll!GlobalLock
 kernel32.dll!GlobalSize
 kernel32.dll!GlobalUnlock
+kernel32.dll!LoadLibraryA
 kernel32.dll!PurgeComm
 kernel32.dll!ReadFile
 kernel32.dll!SetCommState
 kernel32.dll!SetCommTimeouts
+kernel32.dll!SetErrorMode
 kernel32.dll!SetupComm
 kernel32.dll!Sleep
 kernel32.dll!VirtualAlloc
@@ -38,6 +42,7 @@ user32.dll!EmptyClipboard
 user32.dll!FindWindowA
 user32.dll!GetClipboardData
 user32.dll!IsClipboardFormatAvailable
+user32.dll!IsWindow
 user32.dll!MsgWaitForMultipleObjects
 user32.dll!OpenClipboard
 user32.dll!PeekMessageA
@@ -46,5 +51,6 @@ user32.dll!PostQuitMessage
 user32.dll!RegisterClassA
 user32.dll!RegisterClipboardFormatA
 user32.dll!SendMessageA
+user32.dll!SendMessageTimeoutA
 user32.dll!SetClipboardData
 user32.dll!SetClipboardViewer

@@ -72,11 +72,13 @@ impl FakePort {
 fn decode(bytes: &[u8]) -> (Vec<Msg>, Packets) {
 	let mut payload = vec![0u8; MAX_PAYLOAD];
 	let mut parser = Parser::new(&mut payload);
-	let mut lanes: Vec<Vec<u8>> = (0..5).map(|_| vec![0u8; CLIP_LANE]).collect();
-	let [a, b, c, d, e] = &mut lanes[..] else {
+	let mut lanes: Vec<Vec<u8>> = (0..10)
+		.map(|n| vec![0u8; if n < 5 { CLIP_LANE } else { 4096 }])
+		.collect();
+	let [a, b, c, d, e, f, g, h, i, j] = &mut lanes[..] else {
 		unreachable!()
 	};
-	let mut mux = Mux::new([a, b, c, d, e], CLIP_LANE);
+	let mut mux = Mux::with_lanes([a, b, c, d, e, f, g, h, i, j], CLIP_LANE);
 	let mut messages = Vec::new();
 	let mut packets: Packets = Vec::new();
 	parser.feed(bytes, |event| match event {
@@ -198,6 +200,7 @@ impl Clipboard for FakeClip {
 struct Rig {
 	payload: Vec<u8>,
 	lanes: Vec<Vec<u8>>,
+	kit: Vec<Vec<u8>>,
 	tx: Vec<u8>,
 }
 
@@ -212,8 +215,28 @@ impl Rig {
 				vec![0; 256],
 				vec![0; 256],
 			],
+			kit: (0..5).map(|_| vec![0; 1024]).collect(),
 			tx: vec![0; CLIP_LANE],
 		}
+	}
+
+	/// A helper with a lane for each of the kit's channels, as `HOSTLINK.EXE` builds it.
+	fn kit_helper(&mut self) -> Helper<'_> {
+		let [ctl, clip, file, time, display] = &mut self.lanes[..] else {
+			unreachable!()
+		};
+		let [a, b, c, d, e] = &mut self.kit[..] else {
+			unreachable!()
+		};
+		Helper::with_kit_lanes(
+			Buffers {
+				payload: &mut self.payload,
+				lanes: [ctl, clip, file, time, display],
+				tx: &mut self.tx,
+			},
+			[a, b, c, d, e],
+			CLIP_LANE as u32,
+		)
 	}
 
 	fn helper(&mut self) -> Helper<'_> {
@@ -1220,4 +1243,700 @@ fn the_kit_channels_are_still_answered_unknown_once_by_a_helper_with_five_lanes(
 			assert_eq!(errors[0].get("code"), Some("unknown"));
 		}
 	});
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Channel modules and the broker
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+use crate::broker::{parse_channels, Broker};
+use crate::modules::{Modules, Refusal};
+use crate::{Task, TaskKind};
+
+/// Everything the helper has queued for its shell, with the bodies.
+fn tasks(helper: &mut Helper<'_>) -> Vec<(Task, Vec<u8>)> {
+	let mut out = Vec::new();
+	let mut buffer = vec![0u8; 2048];
+	while let Some(task) = helper.next_task(&mut buffer) {
+		out.push((task, buffer[..task.len].to_vec()));
+	}
+	out
+}
+
+fn body_of(bytes: &[u8]) -> Msg {
+	let body = Body::parse(bytes).unwrap();
+	Msg {
+		channel: Channel::Ctl,
+		id: 0,
+		op: String::from_utf8_lossy(body.op()).to_string(),
+		fields: body
+			.fields()
+			.map(|(k, v)| {
+				(
+					String::from_utf8_lossy(k).to_string(),
+					String::from_utf8_lossy(v).to_string(),
+				)
+			})
+			.collect(),
+		data: body.data().to_vec(),
+	}
+}
+
+fn encoded(op: &str, fields: &[(&str, &str)], data: &[u8]) -> Vec<u8> {
+	let mut out = vec![0u8; 2048];
+	let mut w = BodyWriter::new(&mut out, op.as_bytes()).unwrap();
+	for (k, v) in fields {
+		w.put(k.as_bytes(), v.as_bytes()).unwrap();
+	}
+	let n = w.finish(data).unwrap();
+	out.truncate(n);
+	out
+}
+
+/// A kit helper with a module on `sys` (feature `sys-cpu`), joined by a page listing `page_caps`.
+fn with_sys_module(
+	rig: &mut Rig,
+	page_caps: &str,
+	f: impl FnOnce(&mut Helper<'_>, &mut FakeClip, &mut FakePort, &mut Page),
+) {
+	let mut helper = rig.kit_helper();
+	let mut clip = FakeClip::new();
+	let mut port = FakePort::default();
+	let mut page = Page { next: 0 };
+	assert_eq!(
+		helper.add_module(b"HLTEST", b"sys", 1, b"sys-cpu"),
+		Ok(Channel::Sys)
+	);
+	helper.start(&mut clip);
+	drain(&mut helper, &mut clip, &mut port);
+	let first = port.messages();
+	assert_eq!(first[0].get("caps"), Some("clip,sys,sys-cpu"));
+	assert_eq!(first[0].get("mods"), Some("HLTEST/0.1.0"));
+	helper.on_bytes(&hello_with(&mut page, Some(page_caps)), &mut clip, 1000);
+	drain(&mut helper, &mut clip, &mut port);
+	port.messages();
+	f(&mut helper, &mut clip, &mut port, &mut page);
+}
+
+#[test]
+fn a_module_adds_its_channel_its_features_and_its_file_to_the_hello() {
+	let mut modules = Modules::new();
+	assert_eq!(modules.caps().as_bytes(), b"clip");
+	assert!(modules.mods().is_empty());
+	assert_eq!(
+		modules.add(b"HLAUDIO", b"audio", 1, b"audio-set,audio-play"),
+		Ok(Channel::Audio)
+	);
+	assert_eq!(
+		modules.add(b"HLSYS", b"sys", 1, b"sys-cpu"),
+		Ok(Channel::Sys)
+	);
+	assert_eq!(
+		modules.caps().as_bytes(),
+		b"clip,audio,audio-set,audio-play,sys,sys-cpu"
+	);
+	assert_eq!(modules.mods().as_bytes(), b"HLAUDIO/0.1.0,HLSYS/0.1.0");
+	assert!(
+		modules.owns(Channel::Audio) && modules.owns(Channel::Sys) && !modules.owns(Channel::Log)
+	);
+	assert_eq!(modules.count(), 2);
+}
+
+#[test]
+fn a_module_is_refused_for_the_reasons_the_helper_logs_and_nothing_changes() {
+	let mut modules = Modules::new();
+	assert_eq!(
+		modules.add(b"HLCLIP", b"clip", 1, b""),
+		Err(Refusal::Channel)
+	);
+	for name in [&b"ctl"[..], b"file", b"time", b"display", b"nonsense", b""] {
+		assert_eq!(modules.add(b"HLX", name, 1, b""), Err(Refusal::Channel));
+	}
+	assert_eq!(modules.add(b"", b"sys", 1, b""), Err(Refusal::Stem));
+	assert_eq!(
+		modules.add(b"TOOLONGNAME", b"sys", 1, b""),
+		Err(Refusal::Stem)
+	);
+	assert_eq!(
+		modules.add(b"HLTEST", b"sys", 0, b""),
+		Err(Refusal::Version)
+	);
+	assert_eq!(
+		modules.add(b"HLTEST", b"sys", 32, b""),
+		Err(Refusal::Version)
+	);
+	assert_eq!(
+		modules.add(b"HLTEST", b"sys", 1, b"audio-set"),
+		Err(Refusal::Features)
+	);
+	assert_eq!(
+		modules.add(b"HLTEST", b"sys", 1, b"sys"),
+		Err(Refusal::Features)
+	);
+	assert_eq!(
+		modules.add(b"HLTEST", b"sys", 1, b"sys-cpu,Bad"),
+		Err(Refusal::Features)
+	);
+	assert_eq!(modules.caps().as_bytes(), b"clip");
+	assert!(modules.mods().is_empty() && modules.count() == 0);
+	assert_eq!(modules.add(b"HLTEST", b"sys", 1, b""), Ok(Channel::Sys));
+	assert_eq!(
+		modules.add(b"HLSYS", b"sys", 1, b""),
+		Err(Refusal::Duplicate)
+	);
+	assert_eq!(modules.caps().as_bytes(), b"clip,sys");
+	assert_eq!(modules.mods().as_bytes(), b"HLTEST/0.1.0");
+	for (n, text) in [
+		Refusal::Channel,
+		Refusal::Duplicate,
+		Refusal::Version,
+		Refusal::Features,
+		Refusal::Stem,
+		Refusal::NoRoom,
+	]
+	.into_iter()
+	.map(|r| r.text())
+	.enumerate()
+	{
+		assert!(!text.is_empty(), "{n}");
+	}
+}
+
+#[test]
+fn the_most_modules_and_the_caps_limit_refuse_a_module() {
+	let mut modules = Modules::new();
+	for (stem, name) in [
+		(&b"A"[..], &b"audio"[..]),
+		(b"B", b"power"),
+		(b"C", b"sys"),
+		(b"D", b"log"),
+	] {
+		assert!(modules.add(stem, name, 1, b"").is_ok());
+	}
+	assert_eq!(modules.add(b"E", b"pointer", 1, b""), Err(Refusal::NoRoom));
+}
+
+#[test]
+fn the_page_message_on_a_module_channel_reaches_the_module_and_a_window_copy_follows() {
+	let mut rig = Rig::new();
+	with_sys_module(&mut rig, "clip,sys", |helper, clip, port, page| {
+		assert_eq!(helper.subscribers(), 0);
+		let get = page.message(Channel::Sys, "get", &[], &[]);
+		helper.on_bytes(&get, clip, 1100);
+		let queued = tasks(helper);
+		assert_eq!(queued.len(), 1);
+		assert_eq!(queued[0].0.kind, TaskKind::Module);
+		assert_eq!(queued[0].0.channel, Channel::Sys);
+		assert_eq!(body_of(&queued[0].1).op, "get");
+		// The credit still goes: a packet taken is a packet credited, whoever it was for.
+		drain(helper, clip, port);
+		assert_eq!(
+			port.messages().iter().filter(|m| m.op == "credit").count(),
+			1
+		);
+	});
+}
+
+#[test]
+fn a_module_channel_the_page_did_not_list_is_refused_and_one_no_module_serves_is_unknown() {
+	let mut rig = Rig::new();
+	with_sys_module(&mut rig, "clip", |helper, clip, port, page| {
+		helper.on_bytes(&page.message(Channel::Sys, "get", &[], &[]), clip, 1100);
+		helper.on_bytes(
+			&page.message(Channel::Audio, "set", &[("master", "50")], &[]),
+			clip,
+			1101,
+		);
+		assert!(tasks(helper).is_empty());
+		drain(helper, clip, port);
+		let errors: Vec<_> = port
+			.messages()
+			.into_iter()
+			.filter(|m| m.op == "error")
+			.collect();
+		assert_eq!(errors.len(), 2);
+		assert_eq!(errors[0].get("code"), Some("refused"));
+		assert_eq!(errors[1].get("code"), Some("unknown"));
+	});
+}
+
+#[test]
+fn a_module_answers_through_the_helper_only_to_a_page_that_listed_the_channel() {
+	let mut rig = Rig::new();
+	let mut helper = rig.kit_helper();
+	let mut clip = FakeClip::new();
+	let mut port = FakePort::default();
+	let mut page = Page { next: 0 };
+	helper.add_module(b"HLTEST", b"sys", 1, b"").unwrap();
+	helper.start(&mut clip);
+	let info = encoded("info", &[("os", "HLTEST")], &[]);
+	// No session yet.
+	assert_eq!(helper.module_send(b"sys", &info), Status::Refused);
+	helper.on_bytes(&hello_with(&mut page, Some("clip")), &mut clip, 1000);
+	assert_eq!(helper.module_send(b"sys", &info), Status::Refused);
+	helper.on_bytes(&hello_with(&mut page, Some("clip,sys")), &mut clip, 1001);
+	assert_eq!(helper.module_send(b"sys", &info), Status::Ok);
+	// A channel no module serves, a name that is not a channel, and bytes that are not a body.
+	assert_eq!(helper.module_send(b"audio", &info), Status::Refused);
+	assert_eq!(helper.module_send(b"nope", &info), Status::Refused);
+	assert_eq!(helper.module_send(b"sys", b"not a body"), Status::Corrupt);
+	drain(&mut helper, &mut clip, &mut port);
+	let sent: Vec<_> = port
+		.messages()
+		.into_iter()
+		.filter(|m| m.channel == Channel::Sys)
+		.collect();
+	assert_eq!(sent.len(), 1);
+	assert_eq!(sent[0].op, "info");
+	assert_eq!(sent[0].get("os"), Some("HLTEST"));
+}
+
+#[test]
+fn a_module_status_becomes_the_pages_error_reply() {
+	let mut rig = Rig::new();
+	with_sys_module(&mut rig, "clip,sys", |helper, clip, port, _| {
+		helper.module_result(5, Status::Ok);
+		helper.module_result(6, Status::Unsupported);
+		helper.module_result(7, Status::Corrupt);
+		helper.module_result(8, Status::TooLarge);
+		helper.module_result(9, Status::Refused);
+		helper.module_result(10, Status::Internal);
+		drain(helper, clip, port);
+		let codes: Vec<(String, String)> = port
+			.messages()
+			.into_iter()
+			.filter(|m| m.op == "error")
+			.map(|m| {
+				(
+					m.get("code").unwrap().to_string(),
+					m.get("id").unwrap().to_string(),
+				)
+			})
+			.collect();
+		let want = [
+			("unknown", "6"),
+			("malformed", "7"),
+			("too-large", "8"),
+			("refused", "9"),
+			("refused", "10"),
+		];
+		assert_eq!(
+			codes,
+			want.iter()
+				.map(|(c, i)| (c.to_string(), i.to_string()))
+				.collect::<Vec<_>>()
+		);
+	});
+}
+
+fn subscribe(helper: &mut Helper<'_>, from: u32, channels: &str) -> Vec<(Task, Vec<u8>)> {
+	helper.broker_request(
+		from,
+		&encoded("subscribe", &[("channels", channels)], &[]),
+		|_| true,
+	);
+	tasks(helper)
+}
+
+#[test]
+fn a_subscriber_is_told_its_channels_and_the_link_state_at_once() {
+	let mut rig = Rig::new();
+	with_sys_module(&mut rig, "clip,sys,log", |helper, _, _, _| {
+		let queued = subscribe(helper, 0x40, "audio,ctl,clip,bogus,sys");
+		assert_eq!(queued.len(), 2);
+		assert_eq!(queued[0].0.kind, TaskKind::Window);
+		assert_eq!(queued[0].0.id, 0x40);
+		let reply = body_of(&queued[0].1);
+		assert_eq!(reply.op, "subscribed");
+		// The clipboard is never carried and a name that is no channel is left out.
+		assert_eq!(reply.get("n"), Some("1"));
+		assert_eq!(queued[1].0.kind, TaskKind::Windows);
+		assert_eq!(queued[1].0.slots, 1);
+		let link = body_of(&queued[1].1);
+		assert_eq!(
+			(link.op.as_str(), link.get("state"), link.get("caps")),
+			("link", Some("up"), Some("clip,sys,log"))
+		);
+	});
+}
+
+#[test]
+fn a_subscriber_hears_the_link_come_and_go() {
+	let mut rig = Rig::new();
+	let mut helper = rig.kit_helper();
+	let mut clip = FakeClip::new();
+	let mut page = Page { next: 0 };
+	helper.start(&mut clip);
+	let queued = subscribe(&mut helper, 0x50, "ctl");
+	assert_eq!(body_of(&queued[1].1).get("state"), Some("down"));
+	helper.on_bytes(&hello_with(&mut page, Some("clip,audio")), &mut clip, 1000);
+	let queued = tasks(&mut helper);
+	let kinds: Vec<_> = queued.iter().map(|(t, _)| t.kind).collect();
+	// The page's own hello is copied (it is a ctl message) and the link goes up with the page's caps.
+	assert_eq!(kinds, [TaskKind::Windows, TaskKind::Windows]);
+	let copy = body_of(&queued[1].1);
+	assert_eq!(
+		(copy.op.as_str(), copy.get("channel"), copy.get("dir")),
+		("msg", Some("ctl"), Some("in"))
+	);
+	assert_eq!(body_of(&copy.data).op, "hello");
+	let link = body_of(&queued[0].1);
+	assert_eq!(
+		(link.get("state"), link.get("caps")),
+		(Some("up"), Some("clip,audio"))
+	);
+	helper.on_bytes(
+		&page.message(Channel::Ctl, "bye", &[], &[]),
+		&mut clip,
+		2000,
+	);
+	let queued = tasks(&mut helper);
+	let down = body_of(&queued[0].1);
+	assert_eq!(
+		(down.op.as_str(), down.get("state"), down.get("caps")),
+		("link", Some("down"), Some(""))
+	);
+}
+
+#[test]
+fn only_the_subscribed_channels_are_copied_and_the_copy_says_which_way_it_went() {
+	let mut rig = Rig::new();
+	with_sys_module(&mut rig, "clip,sys", |helper, clip, _, page| {
+		subscribe(helper, 0x40, "sys");
+		subscribe(helper, 0x41, "log");
+		helper.on_bytes(&page.message(Channel::Sys, "get", &[], &[]), clip, 1100);
+		let queued = tasks(helper);
+		assert_eq!(queued.len(), 2);
+		let copy = &queued[1];
+		assert_eq!((copy.0.kind, copy.0.slots), (TaskKind::Windows, 0b01));
+		let wrapper = body_of(&copy.1);
+		assert_eq!(
+			(wrapper.get("channel"), wrapper.get("dir")),
+			(Some("sys"), Some("in"))
+		);
+		assert_eq!(body_of(&wrapper.data).op, "get");
+		// What a module sends goes the other way.
+		assert_eq!(
+			helper.module_send(b"sys", &encoded("info", &[("os", "x")], b"data")),
+			Status::Ok
+		);
+		let queued = tasks(helper);
+		assert_eq!(queued.len(), 1);
+		let wrapper = body_of(&queued[0].1);
+		assert_eq!(
+			(wrapper.get("channel"), wrapper.get("dir")),
+			(Some("sys"), Some("out"))
+		);
+		let inner = body_of(&wrapper.data);
+		assert_eq!(
+			(inner.op.as_str(), inner.data.as_slice()),
+			("info", &b"data"[..])
+		);
+	});
+}
+
+#[test]
+fn at_most_four_windows_subscribe_and_a_fifth_is_told_full() {
+	let mut rig = Rig::new();
+	with_sys_module(&mut rig, "clip,sys", |helper, _, _, _| {
+		for window in 1..=4 {
+			let queued = subscribe(helper, window, "sys");
+			assert_eq!(
+				body_of(&queued[0].1).get("n"),
+				Some(window.to_string().as_str())
+			);
+		}
+		let queued = subscribe(helper, 5, "sys");
+		assert_eq!(queued.len(), 1);
+		assert_eq!(queued[0].0.id, 5);
+		assert_eq!(body_of(&queued[0].1).get("code"), Some("full"));
+		assert_eq!(helper.subscribers(), 4);
+		// A window already there may change what it listens to.
+		let queued = subscribe(helper, 3, "log,sys");
+		assert_eq!(body_of(&queued[0].1).get("n"), Some("4"));
+		assert_eq!(helper.subscribers(), 4);
+	});
+}
+
+#[test]
+fn a_window_that_is_gone_is_dropped_before_the_next_request() {
+	let mut rig = Rig::new();
+	with_sys_module(&mut rig, "clip,sys", |helper, _, _, _| {
+		for window in 1..=4 {
+			subscribe(helper, window, "sys");
+		}
+		helper.broker_request(9, &encoded("subscribe", &[("channels", "sys")], &[]), |w| {
+			w != 2 && w != 3
+		});
+		let queued = tasks(helper);
+		assert_eq!(body_of(&queued[0].1).op, "subscribed");
+		assert_eq!(body_of(&queued[0].1).get("n"), Some("3"));
+		assert_eq!(helper.subscribers(), 3);
+		helper.drop_subscriber(9);
+		assert_eq!(helper.subscribers(), 2);
+		assert_eq!(helper.subscriber(0), 1);
+		assert_eq!(helper.subscriber(3), 4);
+	});
+}
+
+#[test]
+fn a_tool_may_send_only_on_a_channel_it_subscribed_to_and_never_the_clipboard() {
+	let mut rig = Rig::new();
+	with_sys_module(&mut rig, "clip,sys,log", |helper, clip, port, _| {
+		subscribe(helper, 0x40, "sys,log,ctl,power");
+		subscribe(helper, 0x41, "sys");
+		let send = |helper: &mut Helper<'_>, from: u32, channel: &str, inner: &[u8]| {
+			helper.broker_request(
+				from,
+				&encoded("send", &[("channel", channel)], inner),
+				|_| true,
+			);
+			tasks(helper)
+		};
+		let ok = encoded("get", &[], &[]);
+		// An unsubscribed channel, the clipboard, files, the link's own control, a channel the page did not list, an unknown name.
+		for channel in ["audio", "clip", "file", "ctl", "power", "bogus"] {
+			let queued = send(helper, 0x40, channel, &ok);
+			assert_eq!(queued.len(), 1, "{channel}");
+			let code = body_of(&queued[0].1);
+			assert_eq!(code.op, "error", "{channel}");
+			assert!(
+				matches!(code.get("code"), Some("refused" | "unknown")),
+				"{channel}"
+			);
+		}
+		// Bytes that are not a body.
+		let queued = send(helper, 0x40, "sys", b"junk");
+		assert_eq!(body_of(&queued[0].1).get("code"), Some("malformed"));
+		// A window that never subscribed.
+		let queued = send(helper, 0x99, "sys", &ok);
+		assert_eq!(body_of(&queued[0].1).get("code"), Some("refused"));
+		// The one that works goes to the page and is copied to the other subscriber, not back to its sender.
+		let queued = send(helper, 0x40, "sys", &ok);
+		assert_eq!(queued.len(), 1);
+		assert_eq!(
+			(queued[0].0.kind, queued[0].0.slots),
+			(TaskKind::Windows, 0b10)
+		);
+		drain(helper, clip, port);
+		let sent: Vec<_> = port
+			.messages()
+			.into_iter()
+			.filter(|m| m.channel == Channel::Sys)
+			.collect();
+		assert_eq!(sent.len(), 1);
+		assert_eq!(sent[0].op, "get");
+	});
+}
+
+#[test]
+fn an_unsubscribed_window_hears_nothing_more_and_a_bad_request_is_answered() {
+	let mut rig = Rig::new();
+	with_sys_module(&mut rig, "clip,sys", |helper, clip, _, page| {
+		subscribe(helper, 0x40, "sys");
+		helper.broker_request(0x40, &encoded("unsubscribe", &[], &[]), |_| true);
+		let queued = tasks(helper);
+		assert_eq!(body_of(&queued[0].1).op, "unsubscribed");
+		assert_eq!(helper.subscribers(), 0);
+		helper.on_bytes(&page.message(Channel::Sys, "get", &[], &[]), clip, 1100);
+		assert_eq!(tasks(helper).len(), 1);
+		helper.broker_request(0x40, &encoded("wat", &[], &[]), |_| true);
+		assert_eq!(body_of(&tasks(helper)[0].1).get("code"), Some("unknown"));
+		helper.broker_request(0x40, b"not a body", |_| true);
+		assert_eq!(body_of(&tasks(helper)[0].1).get("code"), Some("malformed"));
+		helper.broker_request(0, &encoded("subscribe", &[], &[]), |_| true);
+		assert!(tasks(helper).is_empty());
+	});
+}
+
+#[test]
+fn the_queue_never_overflows_and_counts_what_it_drops() {
+	let mut rig = Rig::new();
+	with_sys_module(&mut rig, "clip,sys", |helper, clip, _, page| {
+		subscribe(helper, 0x40, "sys");
+		for n in 0..200 {
+			helper.on_bytes(&page.message(Channel::Sys, "get", &[], &[]), clip, 1100 + n);
+		}
+		let queued = tasks(helper);
+		assert!(queued.len() < 400 && !queued.is_empty());
+		assert!(helper.counters().lost > 0);
+		// Once drained it takes more.
+		helper.on_bytes(&page.message(Channel::Sys, "get", &[], &[]), clip, 3000);
+		assert_eq!(tasks(helper).len(), 2);
+	});
+}
+
+#[test]
+fn the_helpers_own_log_waits_for_a_page_that_listed_log() {
+	let mut rig = Rig::new();
+	let mut helper = rig.kit_helper();
+	let mut clip = FakeClip::new();
+	let mut port = FakePort::default();
+	let mut page = Page { next: 0 };
+	helper.start(&mut clip);
+	helper.log(1, b"HLSYS.DLL refused: another build");
+	helper.log(0, b"HLAUDIO.DLL refused: missing");
+	helper.on_bytes(&hello_with(&mut page, Some("clip,log")), &mut clip, 1000);
+	drain(&mut helper, &mut clip, &mut port);
+	let lines: Vec<_> = port
+		.messages()
+		.into_iter()
+		.filter(|m| m.channel == Channel::Log)
+		.collect();
+	assert_eq!(lines.len(), 2);
+	assert_eq!(
+		(lines[0].get("level"), lines[0].get("src")),
+		(Some("warn"), Some("hostlink"))
+	);
+	assert_eq!(lines[0].data, b"HLSYS.DLL refused: another build");
+	assert_eq!(lines[1].get("level"), Some("error"));
+	// Said once: a second hello repeats nothing; with a session open a line goes straight out.
+	helper.on_bytes(&hello_with(&mut page, Some("clip,log")), &mut clip, 1001);
+	helper.log(2, b"started");
+	drain(&mut helper, &mut clip, &mut port);
+	let lines: Vec<_> = port
+		.messages()
+		.into_iter()
+		.filter(|m| m.channel == Channel::Log)
+		.collect();
+	assert_eq!(lines.len(), 1);
+	assert_eq!(lines[0].data, b"started");
+	// A page that did not list `log` is sent nothing; the kept lines wait for one that does.
+	let mut rig = Rig::new();
+	let mut helper = rig.kit_helper();
+	let mut port = FakePort::default();
+	let mut page = Page { next: 0 };
+	helper.start(&mut clip);
+	helper.log(1, b"early");
+	helper.on_bytes(&hello_with(&mut page, Some("clip")), &mut clip, 1000);
+	helper.log(1, b"later");
+	drain(&mut helper, &mut clip, &mut port);
+	assert!(port.messages().iter().all(|m| m.channel != Channel::Log));
+	helper.on_bytes(&hello_with(&mut page, Some("clip,log")), &mut clip, 1001);
+	drain(&mut helper, &mut clip, &mut port);
+	let lines: Vec<_> = port
+		.messages()
+		.into_iter()
+		.filter(|m| m.channel == Channel::Log)
+		.collect();
+	assert_eq!(lines.len(), 1);
+	assert_eq!(lines[0].data, b"early");
+}
+
+#[test]
+fn the_kit_lanes_leave_clipboard_traffic_and_unlisted_channels_as_they_were() {
+	let mut rig = Rig::new();
+	let mut helper = rig.kit_helper();
+	let mut clip = FakeClip::new();
+	let mut port = FakePort::default();
+	let mut page = Page { next: 0 };
+	helper.start(&mut clip);
+	helper.on_bytes(&hello_with(&mut page, None), &mut clip, 1000);
+	// With no module, every kit channel is still `unknown`, once for the message.
+	for channel in [
+		Channel::Audio,
+		Channel::Power,
+		Channel::Sys,
+		Channel::Log,
+		Channel::Pointer,
+	] {
+		helper.on_bytes(&page.message(channel, "get", &[], &[]), &mut clip, 1100);
+	}
+	drain(&mut helper, &mut clip, &mut port);
+	let codes: Vec<_> = port
+		.messages()
+		.into_iter()
+		.filter(|m| m.op == "error")
+		.map(|m| m.get("code").unwrap().to_string())
+		.collect();
+	assert_eq!(codes, ["unknown"; 5]);
+}
+
+#[test]
+fn channel_lists_parse_to_the_channels_the_broker_carries() {
+	let mask = parse_channels(b"log,audio,clip,file,,zzz,ctl,sys,pointer,power,sys");
+	let want: u16 = [
+		Channel::Ctl,
+		Channel::Power,
+		Channel::Pointer,
+		Channel::Audio,
+		Channel::Sys,
+		Channel::Log,
+	]
+	.iter()
+	.map(|c| 1u16 << c.index().unwrap())
+	.sum();
+	assert_eq!(mask, want);
+	assert_eq!(parse_channels(b""), 0);
+}
+
+#[test]
+fn the_broker_keeps_slots_and_sweeps() {
+	let mut broker = Broker::new();
+	// Window 0 is a free slot, not a window.
+	assert_eq!(broker.subscribe(0, 1), Ok(0));
+	assert_eq!(broker.slot_of(0), None);
+	assert_eq!(broker.count(), 0);
+	assert!(!broker.unsubscribe(0));
+	broker.remove_slot(9);
+	assert_eq!(broker.window(9), 0);
+	assert_eq!(broker.slots_for(Channel::Unknown), 0);
+	assert_eq!(broker.all_slots(), 0);
+	assert_eq!(broker.sweep(|_| false), 0);
+}
+
+#[test]
+fn the_helper_repeats_its_hello_each_second_until_a_page_answers_and_gives_up_after_five() {
+	let mut rig = Rig::new();
+	let mut helper = rig.helper();
+	let mut clip = FakeClip::new();
+	let mut port = FakePort::default();
+	helper.start(&mut clip);
+	helper.tick(&mut clip, 10_000);
+	drain(&mut helper, &mut clip, &mut port);
+	assert_eq!(
+		port.messages().iter().filter(|m| is_hello_msg(m)).count(),
+		1
+	);
+	assert_eq!(helper.next_due(10_000), Some(HELLO_RETRY_MS));
+	helper.tick(&mut clip, 10_000 + HELLO_RETRY_MS - 1);
+	drain(&mut helper, &mut clip, &mut port);
+	assert!(port.messages().is_empty());
+	let mut now = 10_000;
+	for _ in 0..HELLO_RETRIES {
+		now += HELLO_RETRY_MS;
+		helper.tick(&mut clip, now);
+		drain(&mut helper, &mut clip, &mut port);
+		assert_eq!(
+			port.messages().iter().filter(|m| is_hello_msg(m)).count(),
+			1
+		);
+	}
+	now += HELLO_RETRY_MS;
+	helper.tick(&mut clip, now);
+	drain(&mut helper, &mut clip, &mut port);
+	assert!(port.messages().is_empty());
+	assert_eq!(helper.next_due(now), None);
+}
+
+#[test]
+fn a_page_hello_ends_the_repeats() {
+	let mut rig = Rig::new();
+	let mut helper = rig.helper();
+	let mut clip = FakeClip::new();
+	let mut port = FakePort::default();
+	let mut page = Page { next: 0 };
+	helper.start(&mut clip);
+	helper.tick(&mut clip, 0);
+	helper.tick(&mut clip, HELLO_RETRY_MS);
+	helper.on_bytes(&page.hello(), &mut clip, HELLO_RETRY_MS + 1);
+	drain(&mut helper, &mut clip, &mut port);
+	port.messages();
+	helper.tick(&mut clip, 5 * HELLO_RETRY_MS);
+	drain(&mut helper, &mut clip, &mut port);
+	assert!(port.messages().iter().all(|m| !is_hello_msg(m)));
+}
+
+fn is_hello_msg(message: &Msg) -> bool {
+	message.channel == Channel::Ctl && message.op == "hello"
 }

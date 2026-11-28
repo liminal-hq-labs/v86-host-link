@@ -63,6 +63,7 @@ name = "host-link-guest"
 version = "0.0.0"
 dependencies = [
  "host-link-wire",
+ "hostlink-modabi",
 ]
 
 [[package]]
@@ -71,6 +72,10 @@ version = "0.0.0"
 dependencies = [
  "proptest",
 ]
+
+[[package]]
+name = "hostlink-modabi"
+version = "0.0.0"
 
 [[package]]
 name = "libc"

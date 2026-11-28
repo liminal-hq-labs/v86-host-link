@@ -1,0 +1,26 @@
+# The functions HLBRK.EXE may import, as dll!Function: the files, the clock and the windows it needs to talk to the helper (W9X-134).
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+kernel32.dll!CloseHandle
+kernel32.dll!CreateFileA
+kernel32.dll!ExitProcess
+kernel32.dll!FreeLibrary
+kernel32.dll!GetCommandLineA
+kernel32.dll!GetLastError
+kernel32.dll!GetModuleFileNameA
+kernel32.dll!GetModuleHandleA
+kernel32.dll!GetProcAddress
+kernel32.dll!GetTickCount
+kernel32.dll!LoadLibraryA
+kernel32.dll!SetErrorMode
+kernel32.dll!Sleep
+kernel32.dll!WriteFile
+user32.dll!CreateWindowExA
+user32.dll!DefWindowProcA
+user32.dll!DispatchMessageA
+user32.dll!FindWindowA
+user32.dll!MsgWaitForMultipleObjects
+user32.dll!PeekMessageA
+user32.dll!PostMessageA
+user32.dll!RegisterClassA
+user32.dll!SendMessageA

@@ -35,6 +35,22 @@ Quill keeps the source of truth for nothing listed here once Quill vendors this 
 
 `HOSTLINK.EXE` built here is not byte-identical to Quill's, and cannot be: Cargo hashes the absolute path and the name of each path-dependent crate into its symbols, which changes the order of functions and constants. The check that holds is the overlay: this repository's helper sources copied over Quill's tree at `f2441e1`, built in Quill's own folder, give Quill's normalised digest exactly (`5e3767cf…`, 22,016 bytes; only six comment lines differ). Built here, the helper is the same 22,016 bytes with the same 5,447 instructions in another order (digest `ca3903ed…` after the crate renames). The proof script is in this repository's history (`scripts/prove-quill-digest.sh`, commit `0ee3a6b`). Recorded as CI-4.
 
+## Local changes
+
+What was changed in a pinned copy after it was copied, so a refresh from Quill by hand knows what to carry over. The "Where each path went" row for `helpers/win32/w32rt/` above says the copy sits outside the workspace until `hostlink-modabi` replaces `quill-modabi`; both have happened (WIN-3), and the copy is a workspace member.
+
+`helpers/win32/w32rt/` (Quill `51c7843`, package name `quill-w32rt` kept):
+
+- `Cargo.toml`: the optional dependency `quill-modabi` is `hostlink-modabi` (`crates/hostlink-modabi`); the `dll` and `loader` features name it.
+- `src/lib.rs`: the build id is read from `HOSTLINK_BUILD_ID`, not `QUILL_BUILD_ID`; `policy_for` and `dll::struct_at` and `plain_at` use `hostlink_modabi`'s `Policy` and `Status` (`Status::Corrupt` for a null, misaligned or short struct). `QuillDllEntry@12` and `runtime!` are unchanged.
+- `src/module.rs`: the loader is written against `ChanInfoV1`, `ChanStartV1` and the `Status` enum, and exports `HostLinkModuleInfo` and `HostLinkModuleStart`. A module has no kind: `load`, `file_name` and `name_of` are gone, and `load_file` takes the file's name and the helper's build id only. `Line` and `log_line` are gone (`core::fmt` costs about 3 KiB in a helper that has no other use for it). `beside` and `symbol` slice with `get` and `get_mut`, so they hold no panic path.
+- Every file: formatted by `cargo fmt` with `helpers/win32/rustfmt.toml`, which the workspace's `cargo fmt --all -- --check` now covers.
+- Not changed: the runtime macros, `sys.rs`, the entry stub, the panic handler's exit code 3 and the 64-bit division helpers.
+
+`helpers/win32/.cargo/config.toml` (from `win9x/.cargo/config.toml` at `f2441e1`): `/ENTRY:start` and `/FIXED` moved out of the shared flags into `hostlink/build.rs` and `mods/hlbrk/build.rs` (`-bins` only), as Quill's `win9x/quill-win9x/build.rs` does, so a DLL in the workspace is not linked as a fixed program (W9X-132). The program's link line is the same.
+
+`helpers/win32/tools/check-dll.sh` (Quill `51c7843`): expects the exports `HostLinkModuleInfo` and `HostLinkModuleStart`.
+
 ## Licences
 
 Every file copied is Quill's own, `Apache-2.0 OR MIT`, (c) Copyright 2026 Liminal HQ, Scott Morris, the same as this repository.

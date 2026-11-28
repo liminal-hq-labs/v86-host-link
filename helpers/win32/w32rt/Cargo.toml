@@ -12,16 +12,16 @@ description = "Quill's Win32 runtime: heap, stack probe, 64-bit division, panic 
 license = "Apache-2.0 OR MIT"
 
 [dependencies]
-quill-modabi = { path = "../../crates/quill-modabi", optional = true }
+hostlink-modabi = { path = "../../../crates/hostlink-modabi", optional = true }
 
 [features]
 # The global allocator over the process heap. A module that needs no memory of its own leaves it off (QUILLPIC has none).
 heap = []
 # For a module: the entry macro, `_fltused` as an assembly label (a `cdylib` exports a `#[no_mangle]` item), and the checks on the
 # structs a caller hands in.
-dll = ["dep:quill-modabi"]
+dll = ["dep:hostlink-modabi"]
 # For a program: `module::load` and friends (path, load, check, start, free, status and log line). Not linked by `QUILL32.EXE` yet.
-loader = ["dep:quill-modabi"]
+loader = ["dep:hostlink-modabi"]
 
 [package.metadata.quill]
 layer = "shell"

@@ -204,6 +204,16 @@ impl CapsBuf {
 		self.push_raw(token.as_bytes(), true)
 	}
 
+	/// As `push`, for a token held as bytes (a module's channel name), which spares a UTF-8 check.
+	pub fn push_token(&mut self, token: &[u8]) -> bool {
+		self.push_raw(token, true)
+	}
+
+	/// As `push_item`, for an item held as bytes.
+	pub fn push_item_bytes(&mut self, item: &[u8]) -> bool {
+		self.push_raw(item, false)
+	}
+
 	/// Appends a free-form item such as a module name (`HLAUDIO/0.1.0`): non-empty, no comma or control byte. For `mods`.
 	pub fn push_item(&mut self, item: &str) -> bool {
 		self.push_raw(item.as_bytes(), false)

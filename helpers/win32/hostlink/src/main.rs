@@ -11,7 +11,9 @@
 #![no_main]
 #![allow(static_mut_refs)]
 
+mod broker;
 mod clip;
+mod modules;
 mod port;
 mod rt;
 mod sys;
@@ -19,7 +21,7 @@ mod sys;
 use core::ptr::{null, null_mut};
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-use host_link_guest::{Buffers, Clipboard, Helper};
+use host_link_guest::{Buffers, Clipboard, Helper, TaskKind};
 
 use clip::Win32Clip;
 use port::Com;
@@ -42,7 +44,25 @@ static mut LANE_CTL: [u8; 1024] = [0; 1024];
 static mut LANE_FILE: [u8; 256] = [0; 256];
 static mut LANE_TIME: [u8; 256] = [0; 256];
 static mut LANE_DISPLAY: [u8; 256] = [0; 256];
+static mut LANE_AUDIO: [u8; 1024] = [0; 1024];
+static mut LANE_POWER: [u8; 512] = [0; 512];
+static mut LANE_SYS: [u8; 1024] = [0; 1024];
+static mut LANE_LOG: [u8; 512] = [0; 512];
+static mut LANE_POINTER: [u8; 512] = [0; 512];
 static mut READ: [u8; 8192] = [0; 8192];
+/// The body of the task being carried out.
+static mut TASK: [u8; 1_536] = [0; 1_536];
+/// The helper's state. It lives here, not in `run`, because a module's `send` and `log` reach it through plain function pointers.
+static mut HELPER: core::mem::MaybeUninit<Helper<'static>> = core::mem::MaybeUninit::uninit();
+
+/// The build this program and its modules come from (`HOSTLINK_BUILD_ID`, set by `build.sh`): a release build takes only its own.
+const BUILD: u32 = quill_w32rt::build_id!();
+
+/// The helper. Called only on the helper's one thread, never while another reference to it is held across a call into a module.
+fn helper() -> &'static mut Helper<'static> {
+	// SAFETY: written once in `run` before any caller; one thread; no reference is kept across a call that could come back here.
+	unsafe { HELPER.assume_init_mut() }
+}
 
 unsafe extern "system" fn wnd_proc(hwnd: Handle, msg: u32, wparam: usize, lparam: isize) -> isize {
 	match msg {
@@ -77,6 +97,7 @@ unsafe extern "system" fn wnd_proc(hwnd: Handle, msg: u32, wparam: usize, lparam
 			PostQuitMessage(0);
 			0
 		}
+		WM_COPYDATA => broker::on_copydata(wparam, lparam) as isize,
 		WM_QUERYENDSESSION => 1,
 		WM_ENDSESSION => {
 			if wparam != 0 {
@@ -84,6 +105,8 @@ unsafe extern "system" fn wnd_proc(hwnd: Handle, msg: u32, wparam: usize, lparam
 			}
 			0
 		}
+		// What the helper does not handle goes to the modules first (a mixer's callback, a message of a module's own).
+		_ if modules::window(msg, wparam, lparam) => 0,
 		_ => DefWindowProcA(hwnd, msg, wparam, lparam),
 	}
 }
@@ -131,6 +154,25 @@ fn buffer(bytes: usize) -> Option<&'static mut [u8]> {
 			Some(core::slice::from_raw_parts_mut(p, bytes))
 		}
 	}
+}
+
+/// Does what the helper has queued for the world outside the port: the tools' requests are answered, the page's messages go to their
+/// modules, the copies and the replies go to the tools' windows.
+///
+/// # Safety
+/// On the helper's thread, with no reference to the helper held.
+unsafe fn service() {
+	broker::serve(&mut TASK);
+	while let Some(task) = helper().next_task(&mut TASK) {
+		let Some(body) = TASK.get(..task.len) else { continue };
+		if task.kind == TaskKind::Module {
+			modules::deliver(&task, body);
+		} else {
+			broker::send(&task, body);
+		}
+		// A module's answer or a tool's request may have queued more; the loop picks it up.
+	}
+	broker::serve(&mut TASK);
 }
 
 fn run() -> u32 {
@@ -185,15 +227,25 @@ fn run() -> u32 {
 		NEXT_VIEWER.store(next as usize, Ordering::Relaxed);
 		JOINING.store(false, Ordering::Relaxed);
 
-		let mut helper = Helper::new(
+		HELPER.write(Helper::with_kit_lanes(
 			Buffers {
 				payload: &mut PAYLOAD,
 				lanes: [&mut LANE_CTL, rx, &mut LANE_FILE, &mut LANE_TIME, &mut LANE_DISPLAY],
 				tx,
 			},
+			[
+				&mut LANE_AUDIO,
+				&mut LANE_POWER,
+				&mut LANE_SYS,
+				&mut LANE_LOG,
+				&mut LANE_POINTER,
+			],
 			CLIP_LANE as u32,
-		);
-		helper.start(&mut clipboard);
+		));
+		broker::start(hwnd);
+		// The modules join before the first `hello`, so it lists their channels.
+		modules::load_all(hwnd);
+		helper().start(&mut clipboard);
 
 		let mut msg: Msg = core::mem::zeroed();
 		let mut quit = false;
@@ -222,7 +274,7 @@ fn run() -> u32 {
 			loop {
 				if let Some(n) = got.take() {
 					if let Some(bytes) = READ.get(..n as usize) {
-						helper.on_bytes(bytes, &mut clipboard, now);
+						helper().on_bytes(bytes, &mut clipboard, now);
 					}
 				}
 				match com.start_read(&mut READ) {
@@ -240,18 +292,22 @@ fn run() -> u32 {
 				}
 			}
 			if CHANGED.swap(false, Ordering::Relaxed) {
-				helper.on_clipboard_change(now);
+				helper().on_clipboard_change(now);
 			}
-			helper.tick(&mut clipboard, now);
-			helper.pump(&mut com, &mut clipboard);
-			if failed || helper.failed() {
+			helper().tick(&mut clipboard, now);
+			service();
+			modules::tick(now);
+			// What the modules and the tools said while that ran goes out in this pass.
+			service();
+			helper().pump(&mut com, &mut clipboard);
+			if failed || helper().failed() {
 				break;
 			}
 			// Wait for the port, a message or the helper's own next deadline; never longer than a second.
-			let wait = if helper.busy() {
+			let wait = if helper().busy() {
 				0
 			} else {
-				let due = helper.next_due(GetTickCount()).unwrap_or(1_000).min(1_000);
+				let due = helper().next_due(GetTickCount()).unwrap_or(1_000).min(1_000);
 				if spin {
 					due.min(20)
 				} else {
@@ -261,6 +317,7 @@ fn run() -> u32 {
 			let events = [com.read_event()];
 			MsgWaitForMultipleObjects(1, events.as_ptr(), 0, wait, QS_ALLINPUT);
 		}
+		modules::stop_all();
 		clipboard.discard();
 		com.close();
 		DestroyWindow(hwnd);
