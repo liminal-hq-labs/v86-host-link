@@ -1,0 +1,35 @@
+# The Host Link Kit's components. The helpers are staged into dist/windows-x86/ by kit/build-disc.sh.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+# Host link: the program that talks to the web page over COM1.
+#
+# When Liminal Installer has the shortcut place `startup` (INS-30), this is the one line that makes the Startup-folder shortcut; add it
+# to this component's `shortcut` list, and drop the "Restart the PC" sentence from layouts/done.layout.json:
+#   { name = "Host Link", target = "{install}/HOSTLINK.EXE", in = "startup" },
+# The Uninstall item for the Start menu group waits for a `shortcut` with arguments (`UNINST.EXE /U <folder>`); Add/Remove Programs has it.
+[[component]]
+id       = "hostlink"
+name     = "Host link"
+required = true
+files    = [{ from = "dist/{target}/HOSTLINK.EXE", to = "{install}/" }]
+shortcut = [{ name = "Host Link", target = "{install}/HOSTLINK.EXE", in = "start_menu" }]
+
+# The next three components join when their packages are built: put their files in dist/windows-x86/ and remove the leading "# ".
+#
+# [[component]]
+# id    = "audio"
+# name  = "Sound card and audio"
+# files = [{ from = "dist/{target}/HLAUDIO.DLL", to = "{install}/" }]
+#
+# [[component]]
+# id    = "sys"
+# name  = "System information, power and log"
+# files = [{ from = "dist/{target}/HLSYS.DLL", to = "{install}/" }]
+#
+# [[component]]
+# id       = "tray"
+# name     = "Tray icon and sound card tool"
+# files    = [{ from = "dist/{target}/HLTRAY.EXE", to = "{install}/" }]
+# shortcut = [{ name = "Sound card", target = "{install}/HLTRAY.EXE", in = "start_menu" }]

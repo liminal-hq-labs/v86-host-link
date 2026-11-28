@@ -1,0 +1,9 @@
+Host Link Kit
+
+Licensed under either of the Apache License, Version 2.0 or the MIT licence, at your option. SPDX-License-Identifier: Apache-2.0 OR MIT
+
+(c) Copyright 2026 Liminal HQ, Scott Morris
+
+The Host Link Kit lets a PC running in the v86 emulator share its clipboard and, with the optional parts, its sound card, clock and power controls with the web page that hosts it. Nothing leaves the browser tab.
+
+Source: https://github.com/liminal-hq-labs/v86-host-link

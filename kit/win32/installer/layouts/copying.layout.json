@@ -1,0 +1,83 @@
+{
+	"$schema": "https://liminal-hq.github.io/installer/schema/layout.json",
+	"version": 1,
+	"id": "copying",
+	"root": {
+		"kind": "window",
+		"props": {
+			"title": "Host Link Kit",
+			"label": "Setup Status"
+		},
+		"children": [
+			{
+				"kind": "stack",
+				"props": {
+					"direction": "column",
+					"gap": 1
+				},
+				"children": [
+					{
+						"kind": "text",
+						"props": {
+							"text": "Setup Status",
+							"role": "heading"
+						}
+					},
+					{
+						"kind": "text",
+						"props": {
+							"text": "{product.name} Setup is performing the requested operations. Copying {progress.file}",
+							"role": "body"
+						}
+					},
+					{
+						"kind": "meter",
+						"bind": "engine.meter.file",
+						"props": {
+							"label": "Current file",
+							"source": "file",
+							"caption": "{progress.file}"
+						}
+					},
+					{
+						"kind": "meter",
+						"bind": "engine.meter.total",
+						"props": {
+							"label": "Overall progress",
+							"source": "total",
+							"caption": "{progress.percent}%"
+						}
+					},
+					{
+						"kind": "meter",
+						"bind": "engine.meter.free_space",
+						"props": {
+							"label": "Free space after install",
+							"source": "free_space",
+							"warn_label": "Low",
+							"low_below": 0.05,
+							"caption": "{system.free_space_after}"
+						}
+					}
+				]
+			},
+			{
+				"kind": "stack",
+				"props": {
+					"direction": "row",
+					"gap": 2,
+					"align": "end"
+				},
+				"children": [
+					{
+						"kind": "button",
+						"props": {
+							"label": "Cancel",
+							"action": "cancel"
+						}
+					}
+				]
+			}
+		]
+	}
+}

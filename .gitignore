@@ -8,6 +8,10 @@
 # Built Windows helpers
 /helpers/win32/dist/
 
+# The Host Link Kit disc, its staging folder, and the setup project's staged payload
+/kit/dist/
+/kit/win32/installer/dist/
+
 # JavaScript dependencies and build output
 node_modules/
 /dist/

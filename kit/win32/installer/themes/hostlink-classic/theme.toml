@@ -1,0 +1,10 @@
+# The classic setup look for the Host Link Kit: Windows controls and the installer's own pages, no art of its own.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+[theme]
+id        = "hostlink-classic"
+name      = "Host Link classic"
+renderers = ["win32-classic", "win16", "tui"]
+fallback  = "plain"
