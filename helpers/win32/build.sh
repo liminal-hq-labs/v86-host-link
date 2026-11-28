@@ -56,6 +56,30 @@ cp "$target/win9x/release/hltray.exe" dist/HLTRAY.EXE
 size=$(wc -c < dist/HLTRAY.EXE)
 echo "build: dist/HLTRAY.EXE ($size bytes, budget $BUDGET_HLTRAY)"
 [ "$size" -le "$BUDGET_HLTRAY" ] || over HLTRAY.EXE "$size" "$BUDGET_HLTRAY"
+# The system, power and log modules (WP-KIT-5), one DLL for each channel from one source: the product's own build id, so a helper of any tree takes
+# them from a disc. A module serves one channel (GUEST-4), which is why there are three.
+# sys: begin
+hlsys() { # the feature, the product file's stem, then the variables to set (VAR=value ...) and the destination folder after `--`
+	local feature="$1" name="$2" folder
+	shift 2
+	local vars=()
+	while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do
+		vars+=("$1")
+		shift
+	done
+	folder="${2:-dist}"
+	env "${vars[@]}" cargo build --release --locked -p hostlink-mod-sys --no-default-features --features "$feature"
+	cp "$target/win9x/release/hlsys.dll" "$folder/$name.DLL"
+	local got
+	got=$(wc -c < "$folder/$name.DLL")
+	echo "build: $folder/$name.DLL ($got bytes, budget $BUDGET_MODULE)"
+	[ "$got" -le "$BUDGET_MODULE" ] || over "$name.DLL" "$got" "$BUDGET_MODULE"
+}
+mkdir -p dist/test
+hlsys sys HLSYS HOSTLINK_BUILD_ID="$HOSTLINK_BUILD_ID" --
+hlsys power HLPOWER HOSTLINK_BUILD_ID="$HOSTLINK_BUILD_ID" --
+hlsys log HLLOG HOSTLINK_BUILD_ID="$HOSTLINK_BUILD_ID" --
+# sys: end
 [ "${1:-}" != "--no-test" ] || exit 0
 
 # The test pieces. `clean` and `other` are the ids a release-policy helper accepts and refuses.
@@ -91,6 +115,12 @@ HOSTLINK_BUILD_ID="$clean" HLAUDIO_MAP=HLAUDIOC.MAP cargo build --release --lock
 cp "$target/win9x/release/hlaudio.dll" dist/test/HLAUDIOC.DLL
 HOSTLINK_BUILD_ID="$HOSTLINK_BUILD_ID" HLAUDIO_MAP=HLAUDIOP.MAP cargo build --release --locked -p hostlink-mod-audio --features probe
 cp "$target/win9x/release/hlaudio.dll" dist/test/HLAUDIOP.DLL
+# sys: begin
+# The same three with the clean id, for the Wine helper's release policy (and a map of their own, so the product's survives).
+for pair in sys:HLSYS power:HLPOWER log:HLLOG; do
+	hlsys "${pair%%:*}" "${pair##*:}C" HOSTLINK_BUILD_ID="$clean" HLSYS_MAP="${pair##*:}C.MAP" -- dist/test
+done
+# sys: end
 # A test client and a helper that Wine can read COM1 for: both with the clean id, so the release policy applies.
 HOSTLINK_BUILD_ID="$clean" cargo build --release --locked -p hostlink-brk
 cp "$target/win9x/release/hlbrk.exe" dist/test/HLBRK.EXE

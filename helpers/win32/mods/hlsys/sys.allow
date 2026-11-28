@@ -1,0 +1,10 @@
+# The functions HLSYS.DLL may import, as dll!Function: the version, the memory, the clock and the zone (Windows 95 has all of them). GetSystemTimes, which Windows 95 lacks, is found with GetProcAddress (W9X-134).
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+kernel32.dll!ExitProcess
+kernel32.dll!GetLocalTime
+kernel32.dll!GetModuleHandleA
+kernel32.dll!GetProcAddress
+kernel32.dll!GetTimeZoneInformation
+kernel32.dll!GetVersionExA
+kernel32.dll!GlobalMemoryStatus
