@@ -28,7 +28,7 @@ mkdir -p "$dist/art" "$stage/WIN32"
 payload="$project/installer/dist/windows-x86"
 rm -rf "$payload"
 mkdir -p "$payload"
-for f in HOSTLINK.EXE HLAUDIO.DLL HLSYS.DLL HLTRAY.EXE; do
+for f in HOSTLINK.EXE HLAUDIO.DLL HLSYS.DLL HLPOWER.DLL HLLOG.DLL HLTRAY.EXE; do
 	[ -f "$helpers/$f" ] && cp "$helpers/$f" "$payload/$f"
 done
 
