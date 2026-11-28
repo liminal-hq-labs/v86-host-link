@@ -12,6 +12,7 @@
 
 use super::*;
 use host_link_wire::{Output as MuxOut, ParseError};
+use std::format;
 use std::string::{String, ToString};
 use std::vec;
 use std::vec::Vec;
@@ -2006,4 +2007,29 @@ fn the_kits_four_modules_and_the_test_module_share_the_channels_once() {
 		b"HLAUDIO/0.1.0,HLSYS/0.1.0,HLPOWER/0.1.0,HLLOG/0.1.0"
 	);
 	assert_eq!(modules.count(), 4);
+}
+
+#[test]
+fn the_helper_keeps_six_boot_lines_for_the_page_and_drops_the_rest() {
+	let mut rig = Rig::new();
+	let mut helper = rig.kit_helper();
+	let mut clip = FakeClip::new();
+	let mut port = FakePort::default();
+	let mut page = Page { next: 0 };
+	helper.start(&mut clip);
+	// Five modules that are absent or refused, and one more line: the first six are kept, in order.
+	for n in 0..7 {
+		helper.log(2, format!("HLMOD{n}.DLL: MISSING").as_bytes());
+	}
+	helper.on_bytes(&hello_with(&mut page, Some("clip,log")), &mut clip, 1000);
+	drain(&mut helper, &mut clip, &mut port);
+	let lines: Vec<_> = port
+		.messages()
+		.into_iter()
+		.filter(|m| m.channel == Channel::Log)
+		.map(|m| String::from_utf8(m.data).unwrap())
+		.collect();
+	assert_eq!(lines.len(), 6);
+	assert_eq!(lines[0], "HLMOD0.DLL: MISSING");
+	assert_eq!(lines[5], "HLMOD5.DLL: MISSING");
 }

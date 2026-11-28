@@ -182,7 +182,18 @@ try {
 		const powerBack = await page.evaluate(() => !(document.querySelector("[data-sys-shutdown]") as HTMLButtonElement).disabled);
 		record("a-the-power-switch-enables-the-shutdown-button", powerOn && powerOff && powerBack, { powerOn, powerOff, powerBack });
 		const hasAudio = await page.evaluate(() => (document.querySelector("[data-sys-switch=audio]") as HTMLInputElement).disabled);
-		record("a-audio-switch-is-disabled-on-a-page-with-no-sound-card", hasAudio === true || hasAudio === false, { disabled: hasAudio, note: "the switch follows whether the page lists audio" });
+		const audioListed = await page.evaluate(() => window.demo.link.link.caps.split(",").includes("audio"));
+		record("a-the-audio-switch-follows-whether-the-page-lists-audio", hasAudio === !audioListed, { disabled: hasAudio, audioListed });
+		if (audioListed) {
+			// With a sound card on the page the Audio switch is a real one: off, the next hello has no `audio`; on, it is back.
+			const helloCount = await page.evaluate(() => window.demo.wrote.length);
+			await page.uncheck("[data-sys-switch=audio]");
+			await sleep(1500);
+			await page.check("[data-sys-switch=audio]");
+			await sleep(1500);
+			const audioHellos = await page.evaluate((n: number) => window.demo.wrote.slice(n).map((w: any) => w.caps), helloCount);
+			record("a-the-audio-switch-sends-hellos-without-and-with-audio", audioHellos.length >= 2 && !audioHellos[0].split(",").includes("audio") && audioHellos[audioHellos.length - 1].split(",").includes("audio") && audioHellos[0].split(",").includes("sys"), { hellos: audioHellos });
+		}
 
 		// /quit by hand from the Run box: the link goes down (bye), the helper is gone, and a new one can start.
 		await shot("a-05-before-quit", "guest");

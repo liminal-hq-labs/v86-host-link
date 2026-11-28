@@ -72,7 +72,7 @@ const QUEUE: usize = 3_072;
 /// What precedes each queued entry: kind, channel, slots, a pad byte, a u32 and a u16 length.
 const ENTRY_HEAD: usize = 10;
 /// Lines of the helper's own log kept until a page that listed `log` is there.
-const BOOT_LINES: usize = 4;
+const BOOT_LINES: usize = 6;
 const BOOT_TEXT: usize = 60;
 /// The most a module's `log` line may hold.
 const LOG_TEXT_MAX: usize = 256;
