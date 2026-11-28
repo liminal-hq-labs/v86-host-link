@@ -11,7 +11,7 @@
 )]
 
 use super::*;
-use quill_hostlink::{Output as MuxOut, ParseError};
+use host_link_wire::{Output as MuxOut, ParseError};
 use std::string::{String, ToString};
 use std::vec;
 use std::vec::Vec;

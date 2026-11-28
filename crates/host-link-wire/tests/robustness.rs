@@ -10,8 +10,8 @@
 	clippy::indexing_slicing
 )]
 
+use host_link_wire::*;
 use proptest::prelude::*;
-use quill_hostlink::*;
 use std::fs;
 use std::path::PathBuf;
 
@@ -31,7 +31,7 @@ impl Rng {
 }
 
 fn vectors() -> Vec<Vec<u8>> {
-	let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/host-link/vectors");
+	let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vectors/data");
 	let mut paths: Vec<_> = fs::read_dir(dir)
 		.unwrap()
 		.map(|e| e.unwrap().path())

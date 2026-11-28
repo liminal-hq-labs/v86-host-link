@@ -1,5 +1,5 @@
 [package]
-name = "quill-hostlink"
+name = "host-link-wire"
 version = "0.0.0"
 edition = "2021"
 license = "Apache-2.0 OR MIT"
@@ -8,9 +8,3 @@ description = "The host link's codec (LHQ-PKT and LHQ-FILE frames, messages, cre
 
 [dev-dependencies]
 proptest = { version = "1", default-features = false, features = ["std"] }
-
-[package.metadata.quill]
-layer = "base"
-no_std = true
-alloc = false
-float = false

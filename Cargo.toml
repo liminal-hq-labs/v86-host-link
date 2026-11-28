@@ -1,0 +1,10 @@
+# The host workspace: the portable crates and their host tests. The Win32 helpers have their own workspace in helpers/win32.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+[workspace]
+members = ["crates/*"]
+# The Windows helpers build for a Pentium target with `core` built from source, so they are a workspace of their own.
+exclude = ["helpers/win32"]
+resolver = "2"

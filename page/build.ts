@@ -1,4 +1,4 @@
-// Builds the package into one minified ES module, site/try-reactos/lib/host-link.js, or with --check fails when the committed copy differs.
+// Builds the package into one minified ES module, page/dist/host-link.js, or with --check fails when the committed copy differs.
 //
 // (c) Copyright 2026 Liminal HQ, Scott Morris
 // SPDX-License-Identifier: Apache-2.0 OR MIT
@@ -6,10 +6,10 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const OUT = join(import.meta.dir, "../../lib/host-link.js");
+const OUT = join(import.meta.dir, "dist/host-link.js");
 const BUDGET = 40 * 1024;
 const BANNER = [
-	"// The page's end of the host link (LHQ-PKT frames over COM1), built from site/try-reactos/packages/host-link by `bun run build`. Do not edit.",
+	"// The page's end of the host link (LHQ-PKT frames over COM1), built from page/ by `bun run build`. Do not edit.",
 	"//",
 	"// (c) Copyright 2026 Liminal HQ, Scott Morris",
 	"// SPDX-License-Identifier: Apache-2.0 OR MIT",
@@ -37,7 +37,7 @@ if (size > BUDGET) {
 if (process.argv.includes("--check")) {
 	const current = existsSync(OUT) ? readFileSync(OUT, "utf8") : "";
 	if (current !== built) {
-		console.error("site/try-reactos/lib/host-link.js differs from what the package builds: run `bun run build` in site/try-reactos/packages/host-link and commit it");
+		console.error("page/dist/host-link.js differs from what the package builds: run `bun run build` in page/ and commit it");
 		process.exit(1);
 	}
 	console.log(`host-link.js is current (${size} bytes)`);

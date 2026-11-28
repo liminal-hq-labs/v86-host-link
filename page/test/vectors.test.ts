@@ -1,4 +1,4 @@
-// Every shared vector in tests/host-link/vectors, fed whole, a byte at a time, split at every point and split at random.
+// Every shared vector in vectors/data, fed whole, a byte at a time, split at every point and split at random.
 //
 // (c) Copyright 2026 Liminal HQ, Scott Morris
 // SPDX-License-Identifier: Apache-2.0 OR MIT
@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { FrameParser, type FrameEvent } from "../src/frame.ts";
 import { DEFAULT_MAX_MESSAGE, Mux, type MuxOutput } from "../src/message.ts";
 
-const DIR = join(import.meta.dir, "../../../../../tests/host-link/vectors");
+const DIR = join(import.meta.dir, "../../vectors/data");
 
 interface Vector {
 	name: string;

@@ -6,7 +6,7 @@
 
 use core::ptr::{null, null_mut};
 
-use quill_hostlink_guest::Port;
+use host_link_guest::Port;
 
 use crate::sys::*;
 

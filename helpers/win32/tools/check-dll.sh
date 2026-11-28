@@ -4,7 +4,7 @@
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 #
-# usage: win9x/tools/check-dll.sh FILE BASE      (BASE as hex, such as 0x61000000)
+# usage: helpers/win32/tools/check-dll.sh FILE BASE      (BASE as hex, such as 0x61000000)
 #
 # Reads the file with llvm-readobj and checks: the DLL characteristic, relocations kept (no RELOCS_STRIPPED, a `.reloc` section with
 # content), subsystem 4.0, section alignment 4,096 and file alignment 512, no TLS directory, the base the plan gives, and exactly two

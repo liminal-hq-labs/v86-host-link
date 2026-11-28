@@ -4,7 +4,7 @@
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 #
-# usage: win9x/tools/wine-modules.sh [--log FILE]     (build first with win9x/build.sh)
+# usage: helpers/win32/tools/wine-modules.sh [--log FILE]     (build first with helpers/win32/build.sh)
 #
 # First checks each test module as an image (check-dll.sh, check-imports.sh against the module's own list, scan-pentium.sh), then copies
 # dist/test/ into a work folder and runs MODHOST.EXE there with WINEDEBUG=+loaddll. MODHOST.EXE loads QUILLTST.DLL by full path
@@ -22,7 +22,7 @@ for t in wine Xvfb; do
 	command -v "$t" > /dev/null || { echo "wine-modules: $t not found; skipping"; exit 0; }
 done
 fail() { echo "wine-modules: FAIL: $*" >&2; exit 1; }
-[ -f "$HERE/dist/test/MODHOST.EXE" ] || fail "build win9x/dist/test first (win9x/build.sh)"
+[ -f "$HERE/dist/test/MODHOST.EXE" ] || fail "build helpers/win32/dist/test first (helpers/win32/build.sh)"
 
 # The images.
 bash "$HERE/tools/check-dll.sh" "$HERE/dist/test/QUILLTST.DLL" 0x61F00000

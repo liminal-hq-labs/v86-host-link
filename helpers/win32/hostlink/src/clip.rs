@@ -10,8 +10,8 @@ use core::mem::transmute;
 use core::ptr::null_mut;
 use core::sync::atomic::{AtomicU32, Ordering};
 
-use quill_hostlink_guest::text::{cp1252_to_utf8, utf16le_to_utf8, utf8_to_utf16le};
-use quill_hostlink_guest::{Clipboard, Format};
+use host_link_guest::text::{cp1252_to_utf8, utf16le_to_utf8, utf8_to_utf16le};
+use host_link_guest::{Clipboard, Format};
 
 use crate::sys::*;
 

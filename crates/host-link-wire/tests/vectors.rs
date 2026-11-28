@@ -1,4 +1,4 @@
-// Every shared vector in tests/host-link/vectors, fed whole, a byte at a time, split at every point and split at random.
+// Every shared vector in vectors/data, fed whole, a byte at a time, split at every point and split at random.
 //
 // (c) Copyright 2026 Liminal HQ, Scott Morris
 // SPDX-License-Identifier: Apache-2.0 OR MIT
@@ -10,7 +10,7 @@
 	clippy::indexing_slicing
 )]
 
-use quill_hostlink::{
+use host_link_wire::{
 	Channel, Event, Mux, Output, ParseError, Parser, DEFAULT_MAX_MESSAGE, MAX_PAYLOAD,
 };
 use std::fs;
@@ -348,7 +348,7 @@ struct Vector {
 }
 
 fn load() -> Vec<Vector> {
-	let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/host-link/vectors");
+	let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vectors/data");
 	let mut names: Vec<String> = fs::read_dir(&dir)
 		.unwrap()
 		.map(|e| e.unwrap().file_name().into_string().unwrap())

@@ -1,12 +1,14 @@
-# The Win32 workspace: QUILL32.EXE for Windows 95, 98 and ME, outside the root Cargo workspace (see PROVENANCE.md).
+# The Win32 workspace: the helpers for Windows 95, 98 and ME, outside the root host workspace.
 #
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
 [workspace]
-members = ["quill-win9x", "hostlink"]
-# `cargo build` in this folder builds QUILL32.EXE only; HOSTLINK.EXE is built by build.sh with its own link line (no resource file).
-default-members = ["quill-win9x"]
+members = ["hostlink"]
+# w32rt is a pinned copy whose optional `quill-modabi` dependency is not in this repository yet (the module contract arrives with the kit), so it is not built here.
+exclude = ["w32rt"]
+# HOSTLINK.EXE is built by build.sh with its own link line.
+default-members = ["hostlink"]
 resolver = "2"
 
 [profile.dev]
