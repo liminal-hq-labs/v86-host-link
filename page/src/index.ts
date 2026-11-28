@@ -6,6 +6,7 @@
 import { Link, type LinkEvents, type LinkOptions, type LinkStats } from "./link.ts";
 import type { Channel } from "./frame.ts";
 
+export * from "./caps.ts";
 export * from "./crc.ts";
 export * from "./flow.ts";
 export * from "./frame.ts";
@@ -35,6 +36,8 @@ export interface HostLink {
 	on: Link["on"];
 	send(channel: Channel, op: string, fields?: Iterable<readonly [string, string | number]>, data?: Uint8Array): number | null;
 	stats(): LinkStats;
+	/** Changes the tokens `hello` lists and sends a new `hello` (see `Link.setCaps`). */
+	setCaps(tokens: readonly string[]): void;
 	/** Sends `hello` again and forgets everything in flight (after a restore, or a reset). */
 	restart(): void;
 	/** Drops the queued packets of messages sent with these ids. */
@@ -78,6 +81,7 @@ export function attach(emulator: SerialEmulator, options: AttachOptions = {}): H
 		on: (event, handler) => link.on(event, handler),
 		send: (channel, op, fields, data) => link.send(channel, op, fields, data),
 		stats: () => link.stats(),
+		setCaps: (tokens) => link.setCaps(tokens),
 		restart: () => link.start(),
 		cancel: (ids) => link.cancel(ids),
 		detach() {

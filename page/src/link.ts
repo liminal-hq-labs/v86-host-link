@@ -4,6 +4,7 @@
 // (c) Copyright 2026 Liminal HQ, Scott Morris
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+import { formatCaps, negotiate, parseCaps, type Caps, type Negotiated } from "./caps.ts";
 import { Credit, DEFAULT_WINDOW } from "./flow.ts";
 import { FrameParser, PRIORITY, packetsOf, type Channel, type FrameEvent } from "./frame.ts";
 import { DEFAULT_MAX_MESSAGE, MIN_MAX_MESSAGE, Mux, field, fieldNumber, writeBody, type ErrorCode, type Message, type MuxOutput } from "./message.ts";
@@ -22,6 +23,10 @@ export interface Peer {
 	proto: number;
 	role: string;
 	caps: string[];
+	/** `caps`, parsed: channels with their versions, and features. */
+	parsed: Caps;
+	/** The loaded channel modules the guest's `hello` lists (`HLAUDIO/0.1.0`); diagnostics only. */
+	mods: string[];
 	window: number;
 	max: number;
 }
@@ -53,6 +58,8 @@ export interface LinkOptions {
 	write(bytes: Uint8Array): void;
 	now?: () => number;
 	app?: string;
+	/** The tokens `hello` lists: channels, `name.N` versions and `name-feature` features. The default is the four channels of the first helpers. */
+	caps?: readonly string[];
 	/** The largest message this side accepts. */
 	max?: number;
 	/** How long before a `hello` with no answer is sent again. */
@@ -83,6 +90,8 @@ export class Link {
 	readonly #write: (bytes: Uint8Array) => void;
 	readonly #now: () => number;
 	readonly #app: string;
+	#caps: string;
+	#listed: Caps;
 	readonly #max: number;
 	readonly #helloRetryMs: number;
 	readonly #creditTimeoutMs: number;
@@ -110,6 +119,8 @@ export class Link {
 		this.#write = options.write;
 		this.#now = options.now ?? (() => Date.now());
 		this.#app = options.app ?? APP;
+		this.#caps = formatCaps(options.caps ?? CAPS);
+		this.#listed = parseCaps(this.#caps);
 		this.#max = Math.max(MIN_MAX_MESSAGE, options.max ?? DEFAULT_MAX_MESSAGE);
 		this.#helloRetryMs = options.helloRetryMs ?? 5000;
 		this.#creditTimeoutMs = options.creditTimeoutMs ?? 5000;
@@ -184,12 +195,29 @@ export class Link {
 		for (const q of this.#queues.values()) q.length = 0;
 	}
 
+	/** The tokens the next `hello` lists. */
+	get caps(): string {
+		return this.#caps;
+	}
+
+	/** Changes what the page offers (a switch turned off or on): sends a new `hello` at once, which the helper answers, so both sides agree. */
+	setCaps(tokens: readonly string[]): void {
+		this.#caps = formatCaps(tokens);
+		this.#listed = parseCaps(this.#caps);
+		if (this.#state !== "closed" && !this.#holding) this.#sendHello();
+	}
+
+	/** What both sides may use now, or null before the helper's `hello`. */
+	negotiated(): Negotiated | null {
+		return this.#peer && negotiate(this.#listed, this.#peer.parsed);
+	}
+
 	#sendHello(): void {
 		const body = writeBody("hello", [
 			["proto", PROTO],
 			["role", "page"],
 			["app", this.#app],
-			["caps", CAPS.join(",")],
+			["caps", this.#caps],
 			["max", this.#max],
 		]);
 		// A hello is outside the credit: the page cannot know the window until the helper has said it.
@@ -341,7 +369,9 @@ export class Link {
 			return;
 		}
 		if (this.#state === "version" || this.#state === "waiting") return;
-		this.#emit("message", message);
+		// A channel this side did not list (or the visitor turned off) is declined, not handed to the page.
+		if (!this.#listed.channels.has(message.channel)) this.#reply("refused", message.id);
+		else this.#emit("message", message);
 	}
 
 	#control(message: Message): void {
@@ -385,11 +415,14 @@ export class Link {
 
 	#hello(message: Message): void {
 		const proto = fieldNumber(message, "proto") ?? 0;
+		const caps = (field(message, "caps") ?? "").split(",").filter(Boolean);
 		const peer: Peer = {
 			app: field(message, "app") ?? "",
 			proto,
 			role: field(message, "role") ?? "",
-			caps: (field(message, "caps") ?? "").split(",").filter(Boolean),
+			caps,
+			parsed: parseCaps(caps),
+			mods: (field(message, "mods") ?? "").split(",").filter(Boolean),
 			window: fieldNumber(message, "window") ?? DEFAULT_WINDOW,
 			max: Math.max(MIN_MAX_MESSAGE, fieldNumber(message, "max") ?? DEFAULT_MAX_MESSAGE),
 		};
@@ -429,7 +462,7 @@ export class Link {
 		for (const q of this.#queues.values()) for (const m of q) queued += m.packets.length - m.next;
 		return {
 			state: this.#state,
-			peer: this.#peer ? { ...this.#peer, caps: [...this.#peer.caps] } : null,
+			peer: this.#peer ? { ...this.#peer, caps: [...this.#peer.caps], mods: [...this.#peer.mods] } : null,
 			...this.#counts,
 			errors: { ...this.#errors },
 			peerErrors: { ...this.#peerErrors },
