@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 # The target's `core` is built from source (.cargo/config.toml), which needs the nightly-only flag on a stable toolchain.
 export RUSTC_BOOTSTRAP=1
-cargo build --release --locked -p quill-hostlink-exe
+cargo build --release --locked -p hostlink-exe
 target="${CARGO_TARGET_DIR:-$PWD/target}"
 mkdir -p dist
 cp "$target/win9x/release/hostlink.exe" dist/HOSTLINK.EXE

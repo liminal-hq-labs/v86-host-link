@@ -3,19 +3,19 @@
 version = 4
 
 [[package]]
-name = "quill-hostlink"
-version = "0.0.0"
-
-[[package]]
-name = "quill-hostlink-exe"
+name = "host-link-guest"
 version = "0.0.0"
 dependencies = [
- "quill-hostlink-guest",
+ "host-link-wire",
 ]
 
 [[package]]
-name = "quill-hostlink-guest"
+name = "host-link-wire"
+version = "0.0.0"
+
+[[package]]
+name = "hostlink-exe"
 version = "0.0.0"
 dependencies = [
- "quill-hostlink",
+ "host-link-guest",
 ]

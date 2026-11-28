@@ -1,5 +1,5 @@
 // The frames: a push parser for `LHQ-PKT` and `LHQ-FILE` that finds them in noise and resyncs after an error, and the encoders.
-// The same rules, limits and event shapes as crates/quill-hostlink, and the same vectors (tests/host-link/vectors).
+// The same rules, limits and event shapes as crates/host-link-wire, and the same vectors (vectors/data).
 //
 // (c) Copyright 2026 Liminal HQ, Scott Morris
 // SPDX-License-Identifier: Apache-2.0 OR MIT

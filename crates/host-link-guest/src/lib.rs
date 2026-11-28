@@ -25,7 +25,7 @@ extern crate std;
 
 pub mod text;
 
-use quill_hostlink::{
+use host_link_wire::{
 	encode_message, encode_packet, Body, BodyWriter, Channel, ErrorCode, Event, Mux, Output,
 	Parser, MAX_PAYLOAD, PROTO,
 };
@@ -644,7 +644,7 @@ impl State {
 					Output::Error { code, id, .. } => self.queue_error(code, id),
 				}
 			}
-			Event::Error(quill_hostlink::ParseError::Crc { channel, id, .. }) => {
+			Event::Error(host_link_wire::ParseError::Crc { channel, id, .. }) => {
 				self.packet_done = true;
 				if let Output::Error { code, id, .. } = mux.crc_failed(channel, id) {
 					self.queue_error(code, id);

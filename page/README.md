@@ -42,7 +42,7 @@ bun run build        # writes page/dist/host-link.js; commit it
 bun run check:built  # what CI runs
 ```
 
-The shared vectors are in `vectors/data/` at the repository root and are read by the guest's Rust codec (`crates/quill-hostlink`) too; `vectors/gen_vectors.py` writes them from the specification.
+The shared vectors are in `vectors/data/` at the repository root and are read by the guest's Rust codec (`crates/host-link-wire`) too; `vectors/gen_vectors.py` writes them from the specification.
 
 ## Tested with
 

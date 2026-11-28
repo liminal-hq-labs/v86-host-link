@@ -10,8 +10,8 @@
 	clippy::indexing_slicing
 )]
 
+use host_link_wire::*;
 use proptest::prelude::*;
-use quill_hostlink::*;
 use std::fs;
 use std::path::PathBuf;
 

@@ -1,5 +1,5 @@
 // Message bodies (`key=value` lines, an empty line, then binary data) and reassembling messages from packets.
-// The same rules and limits as crates/quill-hostlink.
+// The same rules and limits as crates/host-link-wire.
 //
 // (c) Copyright 2026 Liminal HQ, Scott Morris
 // SPDX-License-Identifier: Apache-2.0 OR MIT

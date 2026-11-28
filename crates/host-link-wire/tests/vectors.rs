@@ -10,7 +10,7 @@
 	clippy::indexing_slicing
 )]
 
-use quill_hostlink::{
+use host_link_wire::{
 	Channel, Event, Mux, Output, ParseError, Parser, DEFAULT_MAX_MESSAGE, MAX_PAYLOAD,
 };
 use std::fs;

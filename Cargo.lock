@@ -59,6 +59,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "host-link-guest"
+version = "0.0.0"
+dependencies = [
+ "host-link-wire",
+]
+
+[[package]]
+name = "host-link-wire"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -87,20 +101,6 @@ dependencies = [
  "rand_xorshift",
  "regex-syntax",
  "unarray",
-]
-
-[[package]]
-name = "quill-hostlink"
-version = "0.0.0"
-dependencies = [
- "proptest",
-]
-
-[[package]]
-name = "quill-hostlink-guest"
-version = "0.0.0"
-dependencies = [
- "quill-hostlink",
 ]
 
 [[package]]
