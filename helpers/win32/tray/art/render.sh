@@ -5,7 +5,7 @@
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 #
-# usage: bash helpers/win32/tray/art/render.sh [--check] [--sheet SHEET.png]      (SHEET.png: the four states enlarged 12 times, for review)
+# usage: bash helpers/win32/tray/art/render.sh [--check] [--sheet SHEET.png]      (SHEET.png: the four states enlarged 12 times on three grounds, for review)
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 icons="$here/../icons"
@@ -23,11 +23,14 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 pairs=()
 pngs=()
+# The whole strip is rendered once (an element alone would be cropped to its glyph), then each 16 px cell is its own icon.
+rsvg-convert "$here/hltray.svg" -o "$work/strip.png"
+n=0
 for name in connected waiting mic error; do
-	rsvg-convert -i "$name" "$here/hltray.svg" -o "$work/$name.png"
-	pairs+=("$name=$work/$name.png")
-	pngs+=("$work/$name.png")
+	pairs+=("$name=$work/strip.png#$n")
+	n=$((n + 1))
 done
+pngs=("$work/strip.png")
 if [ -n "$check" ]; then
 	python3 -I "$here/pack.py" "$work" "${pairs[@]}"
 	for name in connected waiting mic error; do
