@@ -2,6 +2,12 @@
 
 Newest first. Each entry says what is done, where its evidence is (`~/Documents/Liminal HQ/v86-host-link/`) and what is next.
 
+## 2026-11-28 — Tray icons without a tile
+
+- **Done.** The four tray icons are free-form glyphs on a transparent background (WIN-34): no tile and no rim, a one-pixel near-black outline on the plug itself so it reads on a dark and a light taskbar, the same Patch cable palette and state colours. `hltray.svg` is still the master; `make tray-icons` checks the packed icons against it. `HLTRAY.EXE` is 15,872 bytes of 16 KiB. `check-tray.ts` finds the glyph's own pixels in the guest's taskbar, and the connected plug is told from the microphone's by the red dot. Evidence: `Icon makeover/tray-no-tile/` (a contact sheet on three grounds, and the icon in a ReactOS taskbar).
+- **Not verified.** A full `make e2e-tray` run: the staged Quill machine it needs (`kit-audio-telemetry`) is gone, so against Quill's `vendor-v86-host-link` machine the connected icon is found in Chromium and Firefox but the run stops at the audio statistics (that machine has no telemetry), so the microphone and error icons were not matched in a guest.
+- **Next.** Re-run `make e2e-tray` against a machine with the telemetry.
+
 ## 2026-11-28 — Icon makeover
 
 - **Done.** The kit icon and the four tray icons are in the Liminal HQ app-icon finish (WIN-33): `kit/art/hlkit.svg` with hand-placed 16 and 32 px frames, and `helpers/win32/tray/art/hltray.svg` with a new `pack.py` palette. `make tray-icons` checks the tray icons against the master; `kit/art/render.sh` builds `HLKIT.ICO` from the frames. `HLTRAY.EXE` is 15,872 bytes of 16 KiB. Evidence: `Icon makeover/`.

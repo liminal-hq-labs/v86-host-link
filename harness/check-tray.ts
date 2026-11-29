@@ -89,6 +89,12 @@ const hashOf = (rgb: number[]) => {
 	return h.toString(16).padStart(8, "0") + "-" + rgb.length / 3;
 };
 
+/**
+ * The icons have no tile, so their transparent pixels match whatever is behind them. The connected plug is the microphone's without the dot, so a
+ * match of "connected" must also have no red where the microphone icon has its dot: those pixels are listed here as the pixels `mic` alone paints.
+ */
+const notRed = (name: string): number[] => (name === "connected" ? icons.mic!.flatMap((p, i) => (p && !icons.connected![i] && p[0] - p[1] > 60 ? [i] : [])) : []);
+
 /** Where an icon is in the taskbar's right end, by exact pixels (a tolerance of 6 per channel): [x, y] or null. */
 async function findIcon(name: string): Promise<[number, number] | null> {
 	const { w, h } = await screen();
@@ -96,6 +102,7 @@ async function findIcon(name: string): Promise<[number, number] | null> {
 	const y0 = h - 44;
 	const data = await region(x0, y0, 360, 44);
 	const template = icons[name]!;
+	const absent = notRed(name);
 	for (let y = 0; y <= 44 - 16; y++) {
 		for (let x = 0; x <= 360 - 16; x++) {
 			let ok = true;
@@ -104,6 +111,13 @@ async function findIcon(name: string): Promise<[number, number] | null> {
 				if (!want) continue;
 				const at = ((y + (i >> 4)) * 360 + x + (i & 15)) * 3;
 				if (Math.abs(data[at]! - want[0]) > 6 || Math.abs(data[at + 1]! - want[1]) > 6 || Math.abs(data[at + 2]! - want[2]) > 6) ok = false;
+			}
+			// The microphone's red dot is the one thing that tells it from the connected plug.
+			for (const i of absent) {
+				if (!ok) break;
+				const at = ((y + (i >> 4)) * 360 + x + (i & 15)) * 3;
+				const want = icons.mic![i]!;
+				if (Math.abs(data[at]! - want[0]) <= 6 && Math.abs(data[at + 1]! - want[1]) <= 6 && Math.abs(data[at + 2]! - want[2]) <= 6) ok = false;
 			}
 			if (ok) return [x0 + x, y0 + y];
 		}

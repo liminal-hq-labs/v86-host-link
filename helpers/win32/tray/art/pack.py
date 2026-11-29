@@ -3,7 +3,7 @@
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 #
-# usage: python3 -I pack.py OUT_DIR name=a.png [name=b.png ...]            writes OUT_DIR/name.ico, one 4-bit image each
+# usage: python3 -I pack.py OUT_DIR name=a.png [name=b.png ...]            writes OUT_DIR/name.ico, one 4-bit image each (a.png#N: cell N of a strip of 16 px cells)
 #        python3 -I pack.py --sheet SHEET.png SCALE a.png [b.png ...]      the PNGs side by side, enlarged by SCALE with no smoothing
 #
 # The PNG reader is the one in kit/art/ico.py, copied because that file packs its command line when it is imported.
@@ -14,8 +14,8 @@ import zlib
 # One palette for every state: index 0 is the transparent colour (black, masked), the rest are the master's flat colours and a few spares.
 PALETTE = [
 	(0x00, 0x00, 0x00),  # 0: transparent
-	(0x0B, 0x16, 0x15),  # 1: the near-black tile
-	(0x1D, 0x30, 0x2E),  # 2: the tile's lit rim
+	(0x0B, 0x16, 0x15),  # 1: the glyph's one-pixel outline
+	(0x1D, 0x30, 0x2E),  # 2: spare (was the tile's lit rim)
 	(0x3F, 0xD9, 0xB4),  # 3: signal teal
 	(0x8F, 0xF0, 0xD8),  # 4: teal highlight
 	(0x1F, 0x8A, 0x72),  # 5: teal shade
@@ -71,6 +71,11 @@ def read_png(path):
 	return width, height, rows
 
 
+def cell(rows, number):
+	"""The 16 by 16 cell `number` (counting from 0) of a strip of cells side by side."""
+	return [row[number * 64 : number * 64 + 64] for row in rows]
+
+
 def nearest(red, green, blue):
 	best, index = None, 1
 	for i, (r, g, b) in enumerate(PALETTE[1:], start=1):
@@ -118,25 +123,29 @@ def png(width, height, rows):
 
 
 def sheet(path, scale, files):
-	"""The icons side by side on a mid-grey ground, each pixel `scale` pixels square, with the palette's own colours."""
-	ground = (0x58, 0x66, 0x64, 255)
+	"""The icons enlarged by `scale` with no smoothing, on three grounds one above the other (an Afterglow Dusk taskbar, mid grey, light), index 0 left transparent."""
+	grounds = [(0x12, 0x12, 0x1F, 255), (0x80, 0x80, 0x80, 255), (0xF0, 0xF0, 0xF0, 255)]
 	gap = 2
-	grids = [indices(*read_png(f)) for f in files]
+	grids = []
+	for f in files:  # a PNG may be a strip of 16 px cells
+		w, h, rows = read_png(f)
+		grids += [indices(16, h, cell(rows, n)) for n in range(w // 16)]
+	band = (16 + 2 * gap) * scale
 	width = (len(grids) * 16 + (len(grids) + 1) * gap) * scale
-	height = (16 + 2 * gap) * scale
-	rows = [[ground] * width for _ in range(height)]
-	for n, grid in enumerate(grids):
-		left = (gap + n * (16 + gap)) * scale
-		for y, line in enumerate(grid):
-			for x, index in enumerate(line):
-				if index == 0:
-					continue
-				colour = PALETTE[index] + (255,)
-				for dy in range(scale):
-					for dx in range(scale):
-						rows[(gap + y) * scale + dy][left + x * scale + dx] = colour
+	rows = [[ground] * width for ground in grounds for _ in range(band)]
+	for strip in range(len(grounds)):
+		for n, grid in enumerate(grids):
+			left = (gap + n * (16 + gap)) * scale
+			for y, line in enumerate(grid):
+				for x, index in enumerate(line):
+					if index == 0:
+						continue
+					colour = PALETTE[index] + (255,)
+					for dy in range(scale):
+						for dx in range(scale):
+							rows[strip * band + (gap + y) * scale + dy][left + x * scale + dx] = colour
 	flat = [[v for pixel in row for v in pixel] for row in rows]
-	open(path, "wb").write(png(width, height, flat))
+	open(path, "wb").write(png(width, band * len(grounds), flat))
 
 
 if sys.argv[1] == "--sheet":
@@ -144,5 +153,8 @@ if sys.argv[1] == "--sheet":
 else:
 	for pair in sys.argv[2:]:
 		name, source = pair.split("=", 1)
+		source, _, number = source.partition("#")
 		w, h, rows = read_png(source)
+		if number:
+			w, rows = 16, cell(rows, int(number))
 		open("%s/%s.ico" % (sys.argv[1], name), "wb").write(icon(w, h, indices(w, h, rows)))
