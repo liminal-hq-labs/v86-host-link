@@ -137,7 +137,18 @@ export interface SyncOptions {
 	onChange?: () => void;
 	/** How long the "copied" and "pasted" notes stay. */
 	noteMs?: number;
+	/** The page's own names, so the notes speak the page's words: the button that copies out of the guest, and what the guest is called. */
+	labels?: Partial<Labels>;
 }
+
+export interface Labels {
+	/** The page's button that puts the guest's copy on the visitor's clipboard. */
+	copy: string;
+	/** What the guest is called in a note. */
+	pc: string;
+}
+
+export const DEFAULT_LABELS: Labels = { copy: "Copy from ReactOS", pc: "ReactOS" };
 
 export class ClipboardSync {
 	readonly #link: ClipLink;
@@ -145,6 +156,7 @@ export class ClipboardSync {
 	readonly #now: () => number;
 	readonly #onChange: () => void;
 	readonly #noteMs: number;
+	readonly #labels: Labels;
 	readonly #off: (() => void)[] = [];
 	#enabled = true;
 	#active = false;
@@ -172,6 +184,7 @@ export class ClipboardSync {
 		this.#now = options.now ?? (() => Date.now());
 		this.#onChange = options.onChange ?? (() => {});
 		this.#noteMs = options.noteMs ?? 2000;
+		this.#labels = { ...DEFAULT_LABELS, ...options.labels };
 		this.#notFoundAfterMs = 12_000;
 		this.#attachedAt = this.#now();
 		this.#restored = options.restored ?? false;
@@ -357,7 +370,7 @@ export class ClipboardSync {
 			return;
 		}
 		if (!this.#active) {
-			this.#note_("Copied in ReactOS. Select the screen to share it, or press Copy from ReactOS.", false);
+			this.#note_(`Copied in ${this.#labels.pc}. Select the screen to share it, or press ${this.#labels.copy}.`, false);
 			return;
 		}
 		if (this.#fresh() && !this.#gestureUsed) {
@@ -365,7 +378,7 @@ export class ClipboardSync {
 			void this.#copyOut(true);
 		} else {
 			this.#counters.skipped++;
-			this.#note_("The PC clipboard changed. Press Copy from ReactOS to put it on your computer.", false);
+			this.#note_(`The PC clipboard changed. Press ${this.#labels.copy} to put it on your computer.`, false);
 		}
 	}
 
@@ -421,7 +434,7 @@ export class ClipboardSync {
 			want = keep;
 			if (want.length === 0) {
 				this.#counters.skipped++;
-				this.#note_("The PC clipboard changed. Press Copy from ReactOS to put it on your computer.", false);
+				this.#note_(`The PC clipboard changed. Press ${this.#labels.copy} to put it on your computer.`, false);
 				return;
 			}
 		}
@@ -446,12 +459,12 @@ export class ClipboardSync {
 			this.#busy = "idle";
 			this.#counters.refused++;
 			const name = (error as Error)?.name ?? "";
-			if (auto || name === "NotAllowedError") this.#note_("The PC clipboard changed. Press Copy from ReactOS to put it on your computer.", false);
+			if (auto || name === "NotAllowedError") this.#note_(`The PC clipboard changed. Press ${this.#labels.copy} to put it on your computer.`, false);
 			else this.#note_("Could not copy to your computer: " + ((error as Error)?.message ?? "unknown"), false);
 		}
 	}
 
-	/** The Copy from ReactOS button: a click is a new gesture, so the write is made now whatever the age of the last copy. */
+	/** The page's copy button (`labels.copy`): a click is a new gesture, so the write is made now whatever the age of the last copy. */
 	async copyOut(): Promise<boolean> {
 		if (!this.#held || !this.#enabled) return false;
 		this.#gestureUsed = true;
@@ -478,7 +491,7 @@ export class ClipboardSync {
 	push(content: HostContent): Promise<PushResult> {
 		const run = this.#pushQueue.then(async () => {
 			const result = await this.#pushNow(content);
-			if (!result.ok && result.reason !== "cancelled") this.#note_(describeFailure(result), false);
+			if (!result.ok && result.reason !== "cancelled") this.#note_(describeFailure(result, this.#labels.pc), false);
 			return result;
 		});
 		this.#pushQueue = run.catch(() => {});
@@ -586,7 +599,7 @@ export class ClipboardSync {
 			this.#counters.pastedIn++;
 			this.#note_("Pasted into the PC", true);
 		} else if (!result.ok) {
-			if (result.reason !== "cancelled") this.#note_(describeFailure(result), false);
+			if (result.reason !== "cancelled") this.#note_(describeFailure(result, this.#labels.pc), false);
 			else this.#note_("Cancelled. Nothing was changed in the PC.", true);
 		}
 		push.settle(result);
@@ -624,13 +637,13 @@ function mb(m: Message, fmt: Fmt): string {
 }
 
 /** One plain sentence for a failed paste. */
-export function describeFailure(result: Extract<PushResult, { ok: false }>): string {
+export function describeFailure(result: Extract<PushResult, { ok: false }>, pc: string = DEFAULT_LABELS.pc): string {
 	const sizeText = result.size !== undefined && result.limit !== undefined ? ` (${(result.size / 1048576).toFixed(1)} MB; the limit is ${(result.limit / 1048576).toFixed(0)} MB)` : "";
 	switch (result.reason) {
 		case "off":
 			return "Sharing is off";
 		case "not-ready":
-			return "ReactOS is not ready for a paste yet";
+			return `${pc} is not ready for a paste yet`;
 		case "too-large":
 			return `That ${result.detail ?? "clipboard"} is too large to paste${sizeText}`;
 		case "refused":
