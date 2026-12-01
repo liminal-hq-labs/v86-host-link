@@ -5,7 +5,7 @@
 
 import { beforeEach, describe, expect, test } from "bun:test";
 import { parseCaps } from "../src/caps.ts";
-import { ClipboardSync, GESTURE_MS, LIMITS, dibToPixels, htmlToRtf, pixelsToDib, rtfToHtml, textForGuest, type ClipLink, type ClipboardPort } from "../src/index.ts";
+import { ClipboardSync, GESTURE_MS, describeFailure, LIMITS, dibToPixels, htmlToRtf, pixelsToDib, rtfToHtml, textForGuest, type ClipLink, type ClipboardPort } from "../src/index.ts";
 import type { LinkStats } from "../src/index.ts";
 import type { Message } from "../src/message.ts";
 
@@ -436,5 +436,31 @@ describe("status", () => {
 	test("a link whose helper has no clipboard says so", () => {
 		link.caps = ["file"];
 		expect(sync.status().link).toBe("no-helper");
+	});
+});
+
+describe("the page's own labels", () => {
+	test("the notes name the page's button and what the guest is called", async () => {
+		const named = new ClipboardSync(link, port, { now: () => clock.now, noteMs: 10, labels: { copy: "Copy from the PC", pc: "the PC" } });
+		named.setActive(true);
+		named.gesture();
+		clock.now += GESTURE_MS + 1;
+		offerText(1, "late");
+		await tick();
+		expect(named.status().note).toBe("The PC clipboard changed. Press Copy from the PC to put it on your computer.");
+		named.dispose();
+	});
+
+	test("the guest's name is used before the screen has been selected", async () => {
+		const named = new ClipboardSync(link, port, { now: () => clock.now, labels: { pc: "the PC" } });
+		offerText(1, "early");
+		await tick();
+		expect(named.status().note).toBe("Copied in the PC. Select the screen to share it, or press Copy from ReactOS.");
+		named.dispose();
+	});
+
+	test("a failed paste names the guest", () => {
+		expect(describeFailure({ ok: false, reason: "not-ready" }, "the PC")).toBe("the PC is not ready for a paste yet");
+		expect(describeFailure({ ok: false, reason: "not-ready" })).toBe("ReactOS is not ready for a paste yet");
 	});
 });
