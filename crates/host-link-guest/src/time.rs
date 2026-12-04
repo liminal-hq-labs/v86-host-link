@@ -7,6 +7,21 @@
 // difference is the visitor's offset from UTC at that instant, daylight saving included, so the guest needs neither a zone database nor the
 // name to be right: the bias is read from the pair, and the page sends a new pair as the offset changes (SPEC.md, `time set`).
 
+use host_link_wire::{Body, BodyWriter};
+
+/// The op of the guest's request for a fresh `time set` (SPEC.md, Time). It has no fields.
+pub const ASK_OP: &[u8] = b"ask";
+
+/// The body of a `time ask` in `out`: its length, or `None` when `out` is too small (it needs 8 bytes).
+pub fn ask_body(out: &mut [u8]) -> Option<usize> {
+	BodyWriter::new(out, ASK_OP).ok()?.finish(&[]).ok()
+}
+
+/// Whether a body read from the `time` channel is a `time ask` (any fields it carries are ignored).
+pub fn is_ask(body: &Body<'_>) -> bool {
+	body.op() == ASK_OP
+}
+
 /// The largest offset from UTC that is read as one: a day either way (the real range is -12 hours to +14).
 const OFFSET_LIMIT_MINUTES: i64 = 24 * 60;
 
@@ -101,6 +116,19 @@ pub fn zone_name(zone: Option<&[u8]>) -> [u16; 32] {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn an_ask_is_a_body_with_the_op_and_no_fields_and_reads_back() {
+		let mut out = [0u8; 16];
+		let len = ask_body(&mut out).unwrap();
+		assert_eq!(&out[..len], b"op=ask\n\n");
+		let body = Body::parse(&out[..len]).unwrap();
+		assert!(is_ask(&body));
+		assert_eq!(body.fields().count(), 1);
+		let set = Body::parse(b"op=set\nutc=1\n\n").unwrap();
+		assert!(!is_ask(&set));
+		assert_eq!(ask_body(&mut [0u8; 4]), None);
+	}
 
 	#[test]
 	fn toronto_in_december_is_five_hours_west() {

@@ -44,8 +44,12 @@ def tool(wine, folder, name, commands, seconds=60, shot_at=None):
 	proc = wine.run(os.path.join(folder, "HLTRAYT.EXE"), [winpath(log)] + commands)
 	wine.pids[name] = proc.pid
 	if shot_at:
-		time.sleep(shot_at[0])
-		shot(wine, shot_at[1])
+		# One (seconds after the start, PNG path), or a list of them in time order.
+		taken = 0.0
+		for at, path in (shot_at if isinstance(shot_at, list) else [shot_at]):
+			time.sleep(max(0.0, at - taken))
+			taken = max(at, taken)
+			shot(wine, path)
 	try:
 		proc.wait(seconds)
 	except subprocess.TimeoutExpired:
@@ -200,6 +204,47 @@ def scenario_clock(wine, evidence, shots):
 		restart_wine(wine)
 
 
+def scenario_ask(wine, evidence, shots):
+	"""The Clock tab's *Set from the page now* button and the tray's own ask at start (`time ask`, WIN-42, WIN-43): the button is disabled with no page,
+	the tray asks once when the link comes up without a `time set` seen, a click asks again and waits ("Asked the page..."), a `time set` answers it, a
+	page that says nothing times out after five seconds, and a link that drops disables the button again. The fake broker plays helper and page."""
+	folder = wine.folder("ask", {"HLTRAY.EXE": "HLTRAY.EXE", "HLTRAYT.EXE": "test/HLTRAYT.EXE"})
+	proc = tray(wine, folder, "tray-ask", ["/time"])
+	try:
+		time.sleep(3.0)
+		commands = [
+			"broker", "wait=3500",
+			"sound", "size=1", "click=1", "wait=300",
+			"link=up:clip,file,time,display,audio",
+			"wait=1500", "sound", "size=1",
+			"click=1", "wait=1200", "sound",
+			"msg=time:in:op=set&local=2026-12-04T12:14:00.000&utc=1796404440000&zone=America/Toronto", "wait=1200", "sound",
+			"click=1", "wait=6500", "sound",
+			"link=down", "wait=1200", "sound", "size=1",
+		]
+		lines = tool(wine, folder, "ask", commands, 90, [(4.4, os.path.join(shots, "wine-clock-ask-1-offline.png")), (8.0, os.path.join(shots, "wine-clock-ask-2-answered.png")), (13.0, os.path.join(shots, "wine-clock-ask-3-no-answer.png"))] if shots else None)
+		evidence.append("time ask:\n  " + "\n  ".join(lines))
+		windows = []
+		for index, line in enumerate(lines):
+			if line.startswith("sound "):
+				windows.append([row[len("row NN #N "):] for row in lines[index + 1 :] if row.startswith("row ")])
+		asks = [line for line in lines if line.startswith("rx op=send|channel=time|") and line.endswith("op=ask||")]
+		sizes = [line for line in lines if line.startswith("size ")]
+		record("with no page the button is disabled and the status line says so", len(sizes) > 0 and sizes[0].endswith(" disabled") and len(windows) > 0 and "The page is not connected" in windows[0], repr((sizes[:1], windows[:1]))[:300])
+		order = ["click" if line == "click ok" else "ask" for line in lines if line == "click ok" or line in asks]
+		record("a click on the disabled button asks nothing; the tray asks once as the link comes up, and each later click asks once", order == ["click", "ask", "ask", "click", "ask", "click"], repr(order))
+		record("the button is 'Set from the page now', at least the standard 75 by 23 pixels and sized to its label", any("Set from the &page now" in row for row in windows[1]) if len(windows) > 1 else False, repr(windows[1:2])[:300])
+		record("a link that comes up with no time seen makes the tray ask by itself, once", len(asks) >= 1 and "Not set yet" in "|".join(windows[1]) if len(windows) > 1 else False, repr((asks, windows[1:2]))[:400])
+		record("then the button is enabled", len(sizes) > 1 and sizes[1].endswith(" enabled") and re.match(r"size 1 (\d+)x23 at 8,", sizes[1]) is not None and int(sizes[1].split()[2].split("x")[0]) > 75, repr(sizes)[:300])
+		record("a click sends `time ask` and the row says the page was asked", len(asks) >= 2 and len(windows) > 2 and "Asked the page." in windows[2], repr((asks, windows[2:3]))[:400])
+		record("the page's `time set` answers it and the Clock rows fill in", len(windows) > 3 and "The page answered" in windows[3] and "2026-12-04 12:14:00" in windows[3] and any(row.startswith("Set from the page ") for row in windows[3]), repr(windows[3:4])[:400])
+		record("a page that says nothing is given up on after five seconds", len(asks) >= 3 and len(windows) > 4 and "The page did not answer" in windows[4], repr((asks, windows[4:5]))[:400])
+		record("a link that goes down disables the button and says the page is not connected", len(sizes) > 2 and sizes[-1].endswith(" disabled") and len(windows) > 5 and "The page is not connected" in windows[5], repr((sizes[-1:], windows[5:6]))[:300])
+	finally:
+		stop(proc)
+		restart_wine(wine)
+
+
 def scenario_real_helper(wine, evidence, shots):
 	"""The real helper (HOSTLINKW.EXE and HLAUDIOC.DLL) with this script as the page: the tray subscribes to the real broker, the page is told the
 	window is open (`audio watch`, the helper's `op=send`), and what the page says (`audio host`, `audio stats`) reaches the tray's tip and rows."""
@@ -263,7 +308,7 @@ def main():
 	print("wine: %s, display %s, prefix %s" % (subprocess.run(["wine", "--version"], capture_output=True, text=True, env=wine.env).stdout.strip(), args.display, wine.prefix))
 	wine.up()
 	try:
-		for name, scenario in (("real", scenario_real_helper), ("alone", scenario_alone), ("fake", scenario_fake_broker), ("clock", scenario_clock)):
+		for name, scenario in (("real", scenario_real_helper), ("alone", scenario_alone), ("fake", scenario_fake_broker), ("clock", scenario_clock), ("ask", scenario_ask)):
 			if args.only and args.only != name:
 				continue
 			try:

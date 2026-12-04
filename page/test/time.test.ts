@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, test } from "bun:test";
-import { browserZone, setRtcToLocal, TIME_SET_MS, timeSetFields } from "../src/index.ts";
+import { browserZone, createTimeAskLimiter, isTimeAsk, setRtcToLocal, TIME_ASK_MIN_MS, TIME_SET_MS, timeSetFields } from "../src/index.ts";
 
 const instant = new Date(Date.UTC(2026, 11, 4, 17, 14, 0, 40));
 
@@ -64,5 +64,29 @@ describe("the machine's clock", () => {
 		expect(setRtcToLocal(null, instant)).toBe(false);
 		expect(setRtcToLocal({}, instant)).toBe(false);
 		expect(setRtcToLocal({ v86: { cpu: { devices: {} } } }, instant)).toBe(false);
+	});
+});
+
+describe("time ask", () => {
+	test("is the time channel's ask and nothing else", () => {
+		expect(isTimeAsk({ channel: "time", op: "ask" })).toBe(true);
+		expect(isTimeAsk({ channel: "time", op: "set" })).toBe(false);
+		expect(isTimeAsk({ channel: "sys", op: "ask" })).toBe(false);
+	});
+
+	test("is answered at most once in two seconds, and a dropped ask does not move the window", () => {
+		expect(TIME_ASK_MIN_MS).toBe(2000);
+		const allow = createTimeAskLimiter();
+		expect(allow(10_000)).toBe(true);
+		expect(allow(10_001)).toBe(false);
+		expect(allow(11_999)).toBe(false);
+		expect(allow(12_000)).toBe(true);
+		expect(allow(13_000)).toBe(false);
+		expect(allow(14_000)).toBe(true);
+	});
+
+	test("answers the first ask whatever the clock says", () => {
+		expect(createTimeAskLimiter()(0)).toBe(true);
+		expect(createTimeAskLimiter()()).toBe(true);
 	});
 });

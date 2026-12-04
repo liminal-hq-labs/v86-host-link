@@ -119,6 +119,7 @@ extern "system" {
 	fn GetDlgItem(hwnd: Handle, id: i32) -> Handle;
 	fn GetDlgCtrlID(hwnd: Handle) -> i32;
 	fn GetWindowRect(hwnd: Handle, rect: *mut [i32; 4]) -> i32;
+	fn IsWindowEnabled(hwnd: Handle) -> i32;
 	fn ScreenToClient(hwnd: Handle, point: *mut [i32; 2]) -> i32;
 }
 
@@ -350,7 +351,7 @@ fn digits(mut value: u32, buf: &mut [u8; 11]) -> &[u8] {
 	&buf[at..]
 }
 
-/// Logs a control's size and place in the Sound card window (`size ID WxH at X,Y`).
+/// Logs a control's size and place in the Sound card window and whether it is enabled (`size ID WxH at X,Y enabled`).
 fn size(id: u32) {
 	// SAFETY: a window of another process; plain reads.
 	unsafe {
@@ -379,6 +380,11 @@ fn size(id: u32) {
 			digits(corner[0].max(0) as u32, &mut d),
 			b",",
 			digits(corner[1].max(0) as u32, &mut e),
+			if IsWindowEnabled(button) != 0 {
+				b" enabled"
+			} else {
+				b" disabled"
+			},
 		]);
 	}
 }

@@ -1,6 +1,7 @@
 // HLTRAY.EXE: the Host Link Kit's tray icon and Sound card window. A client of HOSTLINK.EXE's local broker (WIN-4): it finds the helper's window,
 // subscribes to `audio`, `ctl` and `time`, shows the link in the notification area in four states, and, while its Sound card window is open, asks the
-// page for `audio stats` (`audio watch`, HL-30). It changes nothing in the guest except to play the test tone.
+// page for `audio stats` (`audio watch`, HL-30). Its Clock tab can ask the page to send `time set` now (`time ask`, WIN-42), and the tray asks once when
+// it starts without having seen one (WIN-43). It changes nothing in the guest except to play the test tone.
 //
 // (c) Copyright 2026 Liminal HQ, Scott Morris
 // SPDX-License-Identifier: Apache-2.0 OR MIT
@@ -50,6 +51,7 @@ mod text {
 	pub const PANEL_TITLE: &[u8] = b"Host Link Status\0";
 	pub const PLAY: &[u8] = b"&Play a test sound\0";
 	pub const SEND_BUTTON: &[u8] = b"&Send the clipboard to the page\0";
+	pub const SET_NOW: &[u8] = b"Set from the &page now\0";
 	pub const CLOSE: &[u8] = b"&Close\0";
 	pub const TABS: [&[u8]; 5] = [b"Link\0", b"Clipboard\0", b"Sound\0", b"Clock\0", b"System\0"];
 	/// The labels of each tab's rows.
@@ -78,6 +80,7 @@ mod text {
 			b"Time zone:\0",
 			b"Page's zone:\0",
 			b"Next repeat:\0",
+			b"Last request:\0",
 		],
 		&[b"System:\0", b"Memory:\0", b"Running for:\0", b"Power:\0", b"Log:\0"],
 	];
@@ -134,6 +137,10 @@ mod text {
 	pub const NEXT_IN: &[u8] = b"In about ";
 	pub const NEXT_SOON: &[u8] = b"In under a minute";
 	pub const NEXT_DUE: &[u8] = b"Due now";
+	pub const ASK_WAITING: &[u8] = b"Asked the page\x85";
+	pub const ASK_DONE: &[u8] = b"The page answered";
+	pub const ASK_TIMEOUT: &[u8] = b"The page did not answer";
+	pub const ASK_OFFLINE: &[u8] = b"The page is not connected";
 	// The link and system tabs.
 	pub const ANY_PAGE: &[u8] = b"Connected to the page";
 	pub const SYSTEM_OS: &[u8] = b"Windows version ";
@@ -169,6 +176,8 @@ mod text {
 	pub const CHANNEL_LIST: &[u8] = b"audio,ctl,time";
 	pub const SEND: &[u8] = b"send";
 	pub const WATCH: &[u8] = b"watch";
+	pub const ASK: &[u8] = b"ask";
+	pub const TIME: &[u8] = b"time";
 	pub const STATUS_OP: &[u8] = b"status";
 	pub const CLIPSEND: &[u8] = b"clipsend";
 	pub const STATE: &[u8] = b"state";
@@ -390,6 +399,7 @@ extern "system" {
 	fn SetTimer(hwnd: Handle, id: usize, ms: u32, proc: *const c_void) -> usize;
 	fn SetWindowTextA(hwnd: Handle, text: *const u8) -> i32;
 	fn SetFocus(hwnd: Handle) -> Handle;
+	fn EnableWindow(hwnd: Handle, enable: i32) -> i32;
 	fn SetForegroundWindow(hwnd: Handle) -> i32;
 	fn GetSystemMetrics(index: i32) -> i32;
 	fn GetDC(hwnd: Handle) -> Handle;
@@ -600,7 +610,7 @@ static mut PANEL: Handle = null_mut();
 static mut TAB_CONTROL: Handle = null_mut();
 static mut TAB: usize = 0;
 const MAX_ROWS: usize = 7;
-const ROWS_IN: [usize; 5] = [4, 5, 7, 6, 5];
+const ROWS_IN: [usize; 5] = [4, 5, 7, 7, 5];
 static mut ROW_LABELS: [[Handle; MAX_ROWS]; 5] = [[null_mut(); MAX_ROWS]; 5];
 static mut ROW_VALUES: [[Handle; MAX_ROWS]; 5] = [[null_mut(); MAX_ROWS]; 5];
 static mut ACTION: Handle = null_mut();
@@ -609,6 +619,12 @@ static mut SHOWN_ROWS: [[[u8; 96]; MAX_ROWS]; 5] = [[[0; 96]; MAX_ROWS]; 5];
 static mut SEND_AT: u32 = 0;
 static mut SEND_BASE: u32 = 0;
 static mut SEND_RESULT: u8 = 0;
+/// The request for the page's time: when it was made and what came of it (0 none, 1 waiting, 2 answered, 3 no answer, 4 refused). A `time set` that
+/// arrives while it is waiting answers it, from the button or from the tray's own ask at start.
+static mut ASK_AT: u32 = 0;
+static mut ASK_RESULT: u8 = 0;
+/// How long the page has to answer a `time ask`.
+const ASK_WAIT_MS: u32 = 5_000;
 /// The test tone as a WAVE file in memory: a 44-byte header and a second of 16-bit stereo at 22,050 Hz (the card's driver opens only stereo).
 const TONE_DATA: usize = 22_050 * 4;
 static mut TONE: [u8; 44 + TONE_DATA] = [0; 44 + TONE_DATA];
@@ -870,6 +886,11 @@ unsafe fn on_notice(bytes: &[u8]) {
 				// Ask the page for its state (its `audio host`), and tell it whether the window is open: when the link comes up, not at each notice.
 				if !was_up {
 					watch(!PANEL.is_null() && TAB == 2);
+					// A tray that starts after the page's last `time set` has not seen it: ask for one now, so the Clock tab does not say "Not set yet"
+					// for up to 15 minutes. The helper keeps no copy of the message (SPEC.md, Time).
+					if LINK.time_at == 0 {
+						ask_time(false);
+					}
 				}
 			} else {
 				LINK.forget_facts();
@@ -898,6 +919,9 @@ unsafe fn on_notice(bytes: &[u8]) {
 		b"error" => {
 			if SEND_RESULT == 1 && body.get(b"code") == Some(b"refused") {
 				SEND_RESULT = 4;
+			}
+			if ASK_RESULT == 1 && body.get(b"code") == Some(b"refused") {
+				ASK_RESULT = 4;
 			}
 		}
 		b"msg" => {
@@ -928,6 +952,38 @@ unsafe fn on_time(message: &Body<'_>) {
 	LINK.time_local_len = copy_into(&mut LINK.time_local, message.get(b"local").unwrap_or(&[]));
 	LINK.time_zone_len = copy_into(&mut LINK.time_zone, message.get(b"zone").unwrap_or(&[]));
 	LINK.time_at = GetTickCount() | 1;
+	if ASK_RESULT == 1 {
+		ASK_RESULT = 2;
+	}
+}
+
+/// Asks the page to send `time set` now (`time ask`, through the helper). `shown` is whether the Clock tab says so ("Asked the page…" and, after
+/// five seconds without a reply, that the page did not answer); the ask the tray makes by itself at start is quiet.
+unsafe fn ask_time(shown: bool) {
+	let mut inner = [0u8; 16];
+	let Some(inner_len) = BodyWriter::new(&mut inner, text::ASK).ok().and_then(|w| w.finish(&[]).ok()) else {
+		return;
+	};
+	let mut out = [0u8; 64];
+	let mut writer = BodyWriter::new(&mut out, text::SEND);
+	if let Ok(w) = writer.as_mut() {
+		let _ = w.put(b"channel", text::TIME);
+	}
+	let Some(len) = writer.ok().and_then(|w| w.finish(inner.get(..inner_len).unwrap_or(&[])).ok()) else {
+		return;
+	};
+	let sent = request(out.get(..len).unwrap_or(&[]));
+	if shown {
+		ASK_AT = GetTickCount() | 1;
+		ASK_RESULT = if sent { 1 } else { 4 };
+	}
+}
+
+/// A request that has waited five seconds is a page that did not answer (an older page ignores `time ask`).
+unsafe fn settle_ask() {
+	if ASK_RESULT == 1 && GetTickCount().wrapping_sub(ASK_AT) > ASK_WAIT_MS {
+		ASK_RESULT = 3;
+	}
 }
 
 /// The helper's audio module spoke: its newest devices and mixer are kept whole for the rows.
@@ -1261,6 +1317,18 @@ unsafe fn clock_row(row: usize) -> Line {
 				line.s(name);
 			}
 		}
+		6 => {
+			line.s(if !LINK.up || ASK_RESULT == 4 {
+				text::ASK_OFFLINE
+			} else {
+				match ASK_RESULT {
+					1 => text::ASK_WAITING,
+					2 => text::ASK_DONE,
+					3 => text::ASK_TIMEOUT,
+					_ => text::NO_SEND,
+				}
+			});
+		}
 		_ => {
 			if !LINK.up || !have {
 				line.s(text::NO_PAGE);
@@ -1495,6 +1563,13 @@ unsafe fn size_action(label: &[u8]) {
 	SetWindowPos(ACTION, null_mut(), MARGIN, PANEL_H - MARGIN - BUTTON_H, width, BUTTON_H, 0x14);
 }
 
+/// The action button works unless it asks the page for something and no page is connected.
+unsafe fn enable_action() {
+	if !ACTION.is_null() {
+		EnableWindow(ACTION, i32::from(TAB != 3 || LINK.up));
+	}
+}
+
 /// Shows one tab: its rows and its action button, and tells the page whether the sound tab is the one open (it streams `audio stats` only then).
 unsafe fn show_tab(tab: usize) {
 	TAB = tab.min(4);
@@ -1514,10 +1589,15 @@ unsafe fn show_tab(tab: usize) {
 			size_action(text::PLAY);
 			ShowWindow(ACTION, 5);
 		}
+		3 => {
+			size_action(text::SET_NOW);
+			ShowWindow(ACTION, 5);
+		}
 		_ => {
 			ShowWindow(ACTION, 0);
 		}
 	}
+	enable_action();
 	if TAB <= 1 {
 		ask_status();
 	}
@@ -1714,6 +1794,8 @@ unsafe extern "system" fn sound_proc(hwnd: Handle, msg: u32, wparam: usize, lpar
 						play_test_sound();
 					} else if TAB == 1 {
 						send_clipboard();
+					} else if TAB == 3 && LINK.up {
+						ask_time(true);
 					}
 				}
 				ID_CLOSE => close_panel(),
@@ -1797,6 +1879,8 @@ unsafe fn tick() {
 		ask_status();
 	}
 	settle_send();
+	settle_ask();
+	enable_action();
 	refresh_icon();
 	refresh_rows();
 }

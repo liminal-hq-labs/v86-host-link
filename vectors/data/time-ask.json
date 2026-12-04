@@ -1,0 +1,56 @@
+{
+	"name": "time-ask",
+	"description": "The guest asks the page for a fresh time set.",
+	"events": [
+		{
+			"kind": "packet",
+			"channel": "time",
+			"id": 2,
+			"more": false,
+			"payload_hex": "6f703d61736b0a0a"
+		},
+		{
+			"kind": "packet",
+			"channel": "time",
+			"id": 3,
+			"more": false,
+			"payload_hex": "6f703d7365740a6c6f63616c3d323032362d31312d32375431343a30333a31302e3435360a7574633d313739353837343539303435360a0a"
+		}
+	],
+	"messages": [
+		{
+			"kind": "message",
+			"channel": "time",
+			"id": 2,
+			"op": "ask",
+			"fields": [
+				[
+					"op",
+					"ask"
+				]
+			],
+			"data_hex": ""
+		},
+		{
+			"kind": "message",
+			"channel": "time",
+			"id": 3,
+			"op": "set",
+			"fields": [
+				[
+					"op",
+					"set"
+				],
+				[
+					"local",
+					"2026-11-27T14:03:10.456"
+				],
+				[
+					"utc",
+					"1795874590456"
+				]
+			],
+			"data_hex": ""
+		}
+	]
+}

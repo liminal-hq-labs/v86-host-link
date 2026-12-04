@@ -17,6 +17,7 @@ user32.dll!GetDlgItem
 user32.dll!GetWindow
 user32.dll!GetWindowRect
 user32.dll!GetWindowTextA
+user32.dll!IsWindowEnabled
 user32.dll!MsgWaitForMultipleObjects
 user32.dll!PeekMessageA
 user32.dll!RegisterClassA
