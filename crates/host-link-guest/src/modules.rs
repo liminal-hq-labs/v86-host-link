@@ -18,7 +18,7 @@ pub const MODULE_VERSION: &str = "0.1.0";
 /// Why the helper does not take a loaded module. The shell frees it and logs the text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
-	/// The module's channel is not one a module may serve (`ctl`, `clip`, `file`, `time`, `display`, or a name that is not a channel).
+	/// The module's channel is not one a module may serve (`ctl`, `clip`, `file`, `display`, or a name that is not a channel).
 	Channel,
 	/// Another module already serves the channel.
 	Duplicate,
@@ -46,11 +46,16 @@ impl Refusal {
 	}
 }
 
-/// The channels a module may serve: the kit's. The clipboard, files, time and display are the helper's own.
+/// The channels a module may serve: the kit's. The clipboard, files and display are the helper's own.
 pub fn module_channel(channel: Channel) -> bool {
 	matches!(
 		channel,
-		Channel::Audio | Channel::Power | Channel::Sys | Channel::Log | Channel::Pointer
+		Channel::Audio
+			| Channel::Time
+			| Channel::Power
+			| Channel::Sys
+			| Channel::Log
+			| Channel::Pointer
 	)
 }
 

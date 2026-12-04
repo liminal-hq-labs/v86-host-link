@@ -1,4 +1,4 @@
-# HLSYS.DLL, HLPOWER.DLL and HLLOG.DLL: the kit's channel modules for system information, power and the helper's log, from one source.
+# HLSYS.DLL, HLPOWER.DLL, HLLOG.DLL and HLTIME.DLL: the kit's channel modules for system information, power, the helper's log and the visitor's time zone, from one source.
 #
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
@@ -8,7 +8,7 @@ name = "hostlink-mod-sys"
 version = "0.0.0"
 edition = "2021"
 publish = false
-description = "Channel modules for sys, power and log: one feature and one DLL for each"
+description = "Channel modules for sys, power, log and time: one feature and one DLL for each"
 license = "Apache-2.0 OR MIT"
 
 [lib]
@@ -17,6 +17,7 @@ crate-type = ["cdylib"]
 path = "src/lib.rs"
 
 [dependencies]
+host-link-guest = { path = "../../../../crates/host-link-guest" }
 host-link-wire = { path = "../../../../crates/host-link-wire" }
 hostlink-modabi = { path = "../../../../crates/hostlink-modabi" }
 quill-w32rt = { path = "../../w32rt", features = ["dll"] }
@@ -30,3 +31,5 @@ sys = []
 power = []
 # HLLOG.DLL: the channel `log`.
 log = []
+# HLTIME.DLL: the channel `time`.
+time = []

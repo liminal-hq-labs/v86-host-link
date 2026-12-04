@@ -22,14 +22,15 @@ id    = "audio"
 name  = "Sound card and audio"
 files = [{ from = "dist/{target}/HLAUDIO.DLL", to = "{install}/" }]
 
-# System information, power and log (WP-KIT-5): one DLL for each channel, because a module serves one channel (GUEST-4).
+# System information, power, log and time (WP-KIT-5): one DLL for each channel, because a module serves one channel (GUEST-4).
 [[component]]
 id    = "sys"
-name  = "System information, power and log"
+name  = "System information, power, log and time"
 files = [
 	{ from = "dist/{target}/HLSYS.DLL", to = "{install}/" },
 	{ from = "dist/{target}/HLPOWER.DLL", to = "{install}/" },
 	{ from = "dist/{target}/HLLOG.DLL", to = "{install}/" },
+	{ from = "dist/{target}/HLTIME.DLL", to = "{install}/" },
 ]
 
 # Tray icon and sound card tool: HLTRAY.EXE, a client of the helper that puts the link in the notification area and opens the Sound card window.

@@ -8,12 +8,14 @@ use std::env;
 use std::path::PathBuf;
 
 fn main() {
-	// One DLL for each feature, each at a base of its own (WIN-4): 0x62100000 (HLSYS), 0x62200000 (HLPOWER), 0x62300000 (HLLOG). HLSYS_MAP
+	// One DLL for each feature, each at a base of its own (WIN-4): 0x62100000 (HLSYS), 0x62200000 (HLPOWER), 0x62300000 (HLLOG), 0x62400000 (HLTIME). HLSYS_MAP
 	// names the map, so a test variant of the same module keeps a map of its own.
 	let (base, map) = if env::var_os("CARGO_FEATURE_POWER").is_some() {
 		("0x62200000", "HLPOWER.MAP")
 	} else if env::var_os("CARGO_FEATURE_LOG").is_some() {
 		("0x62300000", "HLLOG.MAP")
+	} else if env::var_os("CARGO_FEATURE_TIME").is_some() {
+		("0x62400000", "HLTIME.MAP")
 	} else {
 		("0x62100000", "HLSYS.MAP")
 	};

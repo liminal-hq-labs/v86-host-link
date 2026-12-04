@@ -1567,7 +1567,7 @@ fn a_module_is_refused_for_the_reasons_the_helper_logs_and_nothing_changes() {
 		modules.add(b"HLCLIP", b"clip", 1, b""),
 		Err(Refusal::Channel)
 	);
-	for name in [&b"ctl"[..], b"file", b"time", b"display", b"nonsense", b""] {
+	for name in [&b"ctl"[..], b"file", b"display", b"nonsense", b""] {
 		assert_eq!(modules.add(b"HLX", name, 1, b""), Err(Refusal::Channel));
 	}
 	assert_eq!(modules.add(b"", b"sys", 1, b""), Err(Refusal::Stem));
@@ -1658,6 +1658,50 @@ fn the_page_message_on_a_module_channel_reaches_the_module_and_a_window_copy_fol
 			1
 		);
 	});
+}
+
+#[test]
+fn a_time_module_is_listed_with_its_feature_and_gets_the_pages_time_set() {
+	let mut rig = Rig::new();
+	let mut helper = rig.kit_helper();
+	let mut clip = FakeClip::new();
+	let mut port = FakePort::default();
+	let mut page = Page { next: 0 };
+	assert_eq!(
+		helper.add_module(b"HLTIME", b"time", 1, b"time-zone"),
+		Ok(Channel::Time)
+	);
+	helper.start(&mut clip);
+	drain(&mut helper, &mut clip, &mut port);
+	let first = port.messages();
+	assert_eq!(first[0].get("caps"), Some("clip,time,time-zone"));
+	assert_eq!(first[0].get("mods"), Some("HLTIME/0.1.0"));
+	helper.on_bytes(
+		&hello_with(&mut page, Some("clip,time,time-zone")),
+		&mut clip,
+		1000,
+	);
+	drain(&mut helper, &mut clip, &mut port);
+	port.messages();
+	tasks(&mut helper);
+	let set = page.message(
+		Channel::Time,
+		"set",
+		&[
+			("local", "2026-12-04T12:14:00.000"),
+			("utc", "1796404440000"),
+			("zone", "America/Toronto"),
+		],
+		&[],
+	);
+	helper.on_bytes(&set, &mut clip, 1100);
+	let queued = tasks(&mut helper);
+	assert_eq!(queued.len(), 1);
+	assert_eq!(queued[0].0.kind, TaskKind::Module);
+	assert_eq!(queued[0].0.channel, Channel::Time);
+	let body = body_of(&queued[0].1);
+	assert_eq!(body.op, "set");
+	assert_eq!(body.get("zone"), Some("America/Toronto"));
 }
 
 #[test]

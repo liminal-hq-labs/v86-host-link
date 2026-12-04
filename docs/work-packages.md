@@ -21,6 +21,7 @@ Each package has one builder, a topic branch in a worktree under `~/source/workt
 | 6 | WP-KIT-7 | The setup and the CD with every component, the Startup shortcut once Liminal Installer has the place | here | WP-KIT-4 to WP-KIT-6, INS-30 | Every component is on the disc; the Startup shortcut, an Uninstall item and running `/quit` before uninstalling wait for Liminal Installer (INS-30 and its follow-ups) |
 | 7 | WP-VEND-1 | Vendor the built kit into the Quill Remix | Quill | WP-KIT-6 | Done: Quill pull requests 228 and 229, open against Quill's `main`, vendoring `f2fd791` |
 | 7 | WP-FIX-1 | Modules hear the page's `hello` (so `HLAUDIO.DLL` re-sends `devices` and `mixer`), more module slots, the broker's patience with a busy tool | here | WP-KIT-6 | Done (pull request 1) |
+| 7 | WP-TIME-1 | The visitor's own time in the guest: `HLTIME.DLL`, `time set`, the clock move | here, then Quill | WP-VEND-1 | Done here; Quill's pull request vendors it and sends the time |
 | 8 | WP-KIT-8 | The Linux kit: `hostlinkd`'s channels and `install.sh` | here | WP-HLG-3 | Later |
 | 8 | WP-KIT-9 | Pointer feedback for Follow | here | WP-KIT-3 and Quill's WP-PTR-4 | Later |
 

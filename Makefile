@@ -46,7 +46,7 @@ sys-rules:
 	cd harness && bun install --frozen-lockfile
 	cd harness && bun test --preload ./sys-preload.ts sys.test.ts
 
-# Builds HOSTLINK.EXE, HLAUDIO.DLL, HLSYS.DLL, HLPOWER.DLL, HLLOG.DLL and HLCLIP.EXE (their budgets are in build.sh) and the test pieces in dist/test/ (HLTEST.DLL and its variants, HLBRK.EXE,
+# Builds HOSTLINK.EXE, HLAUDIO.DLL, HLSYS.DLL, HLPOWER.DLL, HLLOG.DLL, HLTIME.DLL and HLCLIP.EXE (their budgets are in build.sh) and the test pieces in dist/test/ (HLTEST.DLL and its variants, HLBRK.EXE,
 # a helper Wine can read), then checks the imports, the instruction set and each module's image.
 win32:
 	$(WIN32_ENV) bash helpers/win32/build.sh
@@ -57,7 +57,7 @@ win32:
 
 # One import list for each binary, one instruction scan for each, and `check-dll.sh` for each module (its base, its two exports, its entry stub).
 win32-images:
-	for pair in HLSYS:0x62100000:sys HLPOWER:0x62200000:power HLLOG:0x62300000:log; do name=$${pair%%:*}; rest=$${pair#*:}; for file in dist/$$name.DLL dist/test/$${name}C.DLL; do bash helpers/win32/tools/check-dll.sh helpers/win32/$$file $${rest%%:*} && (cd helpers/win32 && bash tools/check-imports.sh $$file mods/hlsys/$${rest#*:}.allow && bash tools/scan-pentium.sh $$file) || exit 1; done; done
+	for pair in HLSYS:0x62100000:sys HLPOWER:0x62200000:power HLLOG:0x62300000:log HLTIME:0x62400000:time; do name=$${pair%%:*}; rest=$${pair#*:}; for file in dist/$$name.DLL dist/test/$${name}C.DLL; do bash helpers/win32/tools/check-dll.sh helpers/win32/$$file $${rest%%:*} && (cd helpers/win32 && bash tools/check-imports.sh $$file mods/hlsys/$${rest#*:}.allow && bash tools/scan-pentium.sh $$file) || exit 1; done; done
 	for name in HLTEST HLTESTC HLTESTB HLTESTM HLTESTO; do bash helpers/win32/tools/check-dll.sh helpers/win32/dist/test/$$name.DLL 0x62F00000 || exit 1; done
 	bash helpers/win32/tools/check-dll.sh helpers/win32/dist/test/HLTESTR.DLL 0x00400000
 	for name in dist/HLAUDIO.DLL dist/test/HLAUDIOC.DLL dist/test/HLAUDIOP.DLL; do bash helpers/win32/tools/check-dll.sh helpers/win32/$$name 0x62000000 || exit 1; done

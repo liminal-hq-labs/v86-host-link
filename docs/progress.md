@@ -2,6 +2,13 @@
 
 Newest first. Each entry says what is done, where its evidence is (`~/Documents/Liminal HQ/v86-host-link/`) and what is next.
 
+## 2026-12-04 — The visitor's own time in the guest
+
+- **Done.** `time set` is built. The page library has `timeSetFields`, `TIME_SET_MS` and `setRtcToLocal` (PAGE-22); the helper has `HLTIME.DLL` (WIN-39, GUEST-12), which sets the zone's bias from `local` minus `utc` with `SetTimeZoneInformation`. SPEC.md has a *Time* section and HL-23 has the measurements.
+- **Found.** A restored ReactOS shows the moment its state was saved (a desktop saved at 16:32 UTC showed 16:32 at 17:14 UTC), because the kernel reads the machine's clock only at boot. `SetTimeZoneInformation` makes it read the clock again, but ReactOS takes the clock for local time and ignores `RealTimeIsUniversal`, and v86's clock reads UTC, so the zone alone shows UTC. The page therefore moves v86's clock by the browser's offset first. In ReactOS in v86 under headless Chromium, with the browser's zone and clock faked, `sys info` then reported the visitor's time and bias.
+- **Not verified.** Windows 9x guests, a real browser's own zone database (the harness fakes the zone with the browser's own switch), and the helper in a state saved with it (the harness starts the new helper from a disc).
+- **Next.** Vendor into Quill; the staged desktop must be rebuilt for the helper to ship in its state.
+
 ## 2026-12-04 — Status window icon and Power row
 
 - **Done.** The Host Link Status window has an application icon (WIN-38): the kit's 16 and 32 pixel frames, in the title bar, on the taskbar button and in Alt+Tab. The System tab's *Power* row looked for `power-shutdown` in the page's `hello`, which no page lists, so it always said the page could not shut the PC down; it now looks for the `power` channel.

@@ -13,6 +13,7 @@ export * from "./flow.ts";
 export * from "./frame.ts";
 export * from "./link.ts";
 export * from "./message.ts";
+export * from "./time.ts";
 // sys: begin
 export * from "./sys.ts";
 // sys: end

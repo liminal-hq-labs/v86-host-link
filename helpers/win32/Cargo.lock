@@ -43,6 +43,7 @@ dependencies = [
 name = "hostlink-mod-sys"
 version = "0.0.0"
 dependencies = [
+ "host-link-guest",
  "host-link-wire",
  "hostlink-modabi",
  "quill-w32rt",

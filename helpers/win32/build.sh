@@ -64,8 +64,8 @@ cp "$target/win9x/release/hltray.exe" dist/HLTRAY.EXE
 size=$(wc -c < dist/HLTRAY.EXE)
 echo "build: dist/HLTRAY.EXE ($size bytes, budget $BUDGET_HLTRAY)"
 [ "$size" -le "$BUDGET_HLTRAY" ] || over HLTRAY.EXE "$size" "$BUDGET_HLTRAY"
-# The system, power and log modules (WP-KIT-5), one DLL for each channel from one source: the product's own build id, so a helper of any tree takes
-# them from a disc. A module serves one channel (GUEST-4), which is why there are three.
+# The system, power, log and time modules (WP-KIT-5), one DLL for each channel from one source: the product's own build id, so a helper of any tree takes
+# them from a disc. A module serves one channel (GUEST-4), which is why there are four.
 # sys: begin
 hlsys() { # the feature, the product file's stem, then the variables to set (VAR=value ...) and the destination folder after `--`
 	local feature="$1" name="$2" folder
@@ -87,6 +87,7 @@ mkdir -p dist/test
 hlsys sys HLSYS HOSTLINK_BUILD_ID="$HOSTLINK_BUILD_ID" --
 hlsys power HLPOWER HOSTLINK_BUILD_ID="$HOSTLINK_BUILD_ID" --
 hlsys log HLLOG HOSTLINK_BUILD_ID="$HOSTLINK_BUILD_ID" --
+hlsys time HLTIME HOSTLINK_BUILD_ID="$HOSTLINK_BUILD_ID" --
 # sys: end
 [ "${1:-}" != "--no-test" ] || exit 0
 
@@ -125,8 +126,8 @@ cp "$target/win9x/release/hlaudio.dll" dist/test/HLAUDIOC.DLL
 HOSTLINK_BUILD_ID="$HOSTLINK_BUILD_ID" HLAUDIO_MAP=HLAUDIOP.MAP cargo build --release --locked -p hostlink-mod-audio --features probe
 cp "$target/win9x/release/hlaudio.dll" dist/test/HLAUDIOP.DLL
 # sys: begin
-# The same three with the clean id, for the Wine helper's release policy (and a map of their own, so the product's survives).
-for pair in sys:HLSYS power:HLPOWER log:HLLOG; do
+# The same four with the clean id, for the Wine helper's release policy (and a map of their own, so the product's survives).
+for pair in sys:HLSYS power:HLPOWER log:HLLOG time:HLTIME; do
 	hlsys "${pair%%:*}" "${pair##*:}C" HOSTLINK_BUILD_ID="$clean" HLSYS_MAP="${pair##*:}C.MAP" -- dist/test
 done
 # sys: end
