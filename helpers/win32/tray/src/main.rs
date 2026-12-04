@@ -1669,8 +1669,24 @@ unsafe fn run(command: &[u8]) {
 	}
 	INSTANCE = GetModuleHandleA(null());
 	let cursor = LoadCursorA(null_mut(), 32_512);
-	APP_SMALL = CreateIconFromResourceEx(ico_frame(APP_ICON, 0).as_ptr(), ico_frame(APP_ICON, 0).len() as u32, 1, 0x30000, 16, 16, 0);
-	APP_BIG = CreateIconFromResourceEx(ico_frame(APP_ICON, 1).as_ptr(), ico_frame(APP_ICON, 1).len() as u32, 1, 0x30000, 32, 32, 0);
+	APP_SMALL = CreateIconFromResourceEx(
+		ico_frame(APP_ICON, 0).as_ptr(),
+		ico_frame(APP_ICON, 0).len() as u32,
+		1,
+		0x30000,
+		16,
+		16,
+		0,
+	);
+	APP_BIG = CreateIconFromResourceEx(
+		ico_frame(APP_ICON, 1).as_ptr(),
+		ico_frame(APP_ICON, 1).len() as u32,
+		1,
+		0x30000,
+		32,
+		32,
+		0,
+	);
 	// COLOR_BTNFACE + 1 is the dialog grey.
 	for (class, proc, background, icon) in [
 		(
