@@ -2,6 +2,12 @@
 
 Newest first. Each entry says what is done, where its evidence is (`~/Documents/Liminal HQ/v86-host-link/`) and what is next.
 
+## 2026-12-04 — A second time ask is answered at the end of the window
+
+- **Done.** `createTimeAskLimiter` says when to answer rather than whether (PAGE-24): an ask inside the 2 s window is answered once when the window ends, and the answers stay 2 s apart. SPEC.md's Time section says so; `page/test/time.test.ts` covers the trailing answer, the quiet gap and the answers kept apart.
+- **Not verified.** A booted guest asking twice in a row, and Quill's glue, which sets the timer in its own change.
+- **Next.** Vendor into Quill and set the timer in `kit-link.js`.
+
 ## 2026-12-04 — Set the time from the Clock tab
 
 - **Done.** `time ask` (HL-24): the guest asks the page for a fresh `time set`. SPEC.md has it in the Time section; the page library has `isTimeAsk` and `createTimeAskLimiter` (PAGE-23); the guest crate builds and reads it (GUEST-13) and `vectors/data/time-ask` holds it. The Clock tab has *Set from the page now* and a *Last request* row (WIN-42), and the tray asks once at start when it has seen no time (WIN-43). Under Wine, `make wine-tray` has an `ask` scenario with the fake broker.
