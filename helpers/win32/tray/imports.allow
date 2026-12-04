@@ -24,6 +24,7 @@ user32.dll!DestroyIcon
 user32.dll!DestroyMenu
 user32.dll!DestroyWindow
 user32.dll!DispatchMessageA
+user32.dll!EnableWindow
 user32.dll!FindWindowA
 user32.dll!GetCursorPos
 user32.dll!GetDC

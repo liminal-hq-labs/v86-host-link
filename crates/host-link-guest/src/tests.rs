@@ -1705,6 +1705,50 @@ fn a_time_module_is_listed_with_its_feature_and_gets_the_pages_time_set() {
 }
 
 #[test]
+fn a_tool_subscribed_to_time_can_ask_the_page_for_time_set() {
+	let mut rig = Rig::new();
+	with_sys_module(&mut rig, "clip,sys,time", |helper, clip, port, _| {
+		subscribe(helper, 0x40, "time");
+		let mut ask = [0u8; 16];
+		let len = crate::time::ask_body(&mut ask).unwrap();
+		helper.broker_request(
+			0x40,
+			&encoded("send", &[("channel", "time")], &ask[..len]),
+			|_| true,
+		);
+		// Nothing but the copy to other subscribers (none): no error comes back to the asker.
+		assert!(tasks(helper)
+			.iter()
+			.all(|(_, bytes)| body_of(bytes).op != "error"));
+		drain(helper, clip, port);
+		let sent: Vec<_> = port
+			.messages()
+			.into_iter()
+			.filter(|m| m.channel == Channel::Time)
+			.collect();
+		assert_eq!(sent.len(), 1);
+		assert_eq!(sent[0].op, "ask");
+	});
+}
+
+#[test]
+fn a_time_ask_is_refused_when_the_page_did_not_list_time() {
+	let mut rig = Rig::new();
+	with_sys_module(&mut rig, "clip,sys", |helper, _, _, _| {
+		subscribe(helper, 0x40, "time");
+		let mut ask = [0u8; 16];
+		let len = crate::time::ask_body(&mut ask).unwrap();
+		helper.broker_request(
+			0x40,
+			&encoded("send", &[("channel", "time")], &ask[..len]),
+			|_| true,
+		);
+		let queued = tasks(helper);
+		assert_eq!(body_of(&queued[0].1).get("code"), Some("refused"));
+	});
+}
+
+#[test]
 fn a_module_channel_the_page_did_not_list_is_refused_and_one_no_module_serves_is_unknown() {
 	let mut rig = Rig::new();
 	with_sys_module(&mut rig, "clip", |helper, clip, port, page| {

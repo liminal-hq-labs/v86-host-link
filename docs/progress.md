@@ -2,6 +2,12 @@
 
 Newest first. Each entry says what is done, where its evidence is (`~/Documents/Liminal HQ/v86-host-link/`) and what is next.
 
+## 2026-12-04 — Set the time from the Clock tab
+
+- **Done.** `time ask` (HL-24): the guest asks the page for a fresh `time set`. SPEC.md has it in the Time section; the page library has `isTimeAsk` and `createTimeAskLimiter` (PAGE-23); the guest crate builds and reads it (GUEST-13) and `vectors/data/time-ask` holds it. The Clock tab has *Set from the page now* and a *Last request* row (WIN-42), and the tray asks once at start when it has seen no time (WIN-43). Under Wine, `make wine-tray` has an `ask` scenario with the fake broker.
+- **Not verified.** A booted ReactOS or Windows 9x guest, a page that answers (that is Quill's glue, in its own change), and Firefox and Safari.
+- **Next.** Vendor into Quill and answer the ask in its page glue.
+
 ## 2026-12-04 — Clock tab and standard buttons
 
 - **Done.** *Host Link Status* has a *Clock* tab (WIN-40) between *Sound* and *System*: when the page last set the time, the time it sent, the guest's own time and zone, the page's zone and the next repeat. The tray subscribes to `time` for it. The buttons are the standard 75 by 23 pixels, the action button sized to its label (WIN-41). Under Wine, `make wine-tray` reads the Clock tab's rows and the buttons' sizes back (44 checks); screenshots of the Link, Clock and Sound tabs before and after are in `Quill/Try page polish/host-link-clock-tab/`.

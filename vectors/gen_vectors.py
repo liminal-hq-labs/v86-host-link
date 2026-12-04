@@ -121,6 +121,7 @@ def build():
 	new("clip-three-packets", "One message over three packets: 4096, 4096 and the rest.").message("clip", 90, "data", [("seq", "1"), ("fmt", "rtf")], bytes((i * 7) % 251 for i in range(9000)))
 	new("file-messages", "The file channel's ops.").message("file", 1, "begin", [("id", "9"), ("name", "A letter.rtf"), ("size", "5"), ("sha256", "ab" * 32)]).message("file", 2, "chunk", [("id", "9")], bytes(range(256))).message("file", 3, "end", [("id", "9")]).message("file", 4, "saved", [("id", "9"), ("path", "C:\\From your computer\\A letter.rtf")]).message("file", 5, "failed", [("id", "9"), ("reason", "disk full")])
 	new("time-set", "The visitor's wall time.").message("time", 1, "set", [("local", "2026-11-27T14:03:09.123"), ("utc", "1795874589123"), ("zone", "America/Toronto")])
+	new("time-ask", "The guest asks the page for a fresh time set.").message("time", 2, "ask").message("time", 3, "set", [("local", "2026-11-27T14:03:10.456"), ("utc", "1795874590456")])
 	new("display-ops", "Fit, modes and changed.").message("display", 1, "fit", [("w", "1366"), ("h", "768")]).message("display", 2, "modes", [("list", "640x480x8,800x600x8,1024x768x16")]).message("display", 3, "changed", [("w", "1024"), ("h", "768"), ("bpp", "16")])
 	# The kit's additions (protocol 1, version 1 rows): caps tokens, mods, the new channels and the refused code.
 	kit_caps = "clip,clip-html,clip-png,file,time,time-zone,display,audio,audio.2,audio-set,audio-play,power,power-shutdown,sys,sys-cpu,log,pointer,future-thing"
