@@ -3,10 +3,14 @@
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 comctl32.dll!InitCommonControls
 gdi32.dll!GetStockObject
+gdi32.dll!GetTextExtentPoint32A
+gdi32.dll!SelectObject
 kernel32.dll!ExitProcess
 kernel32.dll!GetCommandLineA
+kernel32.dll!GetLocalTime
 kernel32.dll!GetModuleHandleA
 kernel32.dll!GetTickCount
+kernel32.dll!GetTimeZoneInformation
 kernel32.dll!GetVersion
 kernel32.dll!GlobalMemoryStatus
 shell32.dll!Shell_NotifyIconA
@@ -22,6 +26,7 @@ user32.dll!DestroyWindow
 user32.dll!DispatchMessageA
 user32.dll!FindWindowA
 user32.dll!GetCursorPos
+user32.dll!GetDC
 user32.dll!GetMessageA
 user32.dll!GetSystemMetrics
 user32.dll!IsDialogMessageA
@@ -31,6 +36,7 @@ user32.dll!PostMessageA
 user32.dll!PostQuitMessage
 user32.dll!RegisterClassA
 user32.dll!RegisterWindowMessageA
+user32.dll!ReleaseDC
 user32.dll!SendMessageA
 user32.dll!SendMessageTimeoutA
 user32.dll!SetFocus

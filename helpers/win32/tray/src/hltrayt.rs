@@ -13,6 +13,7 @@
 //! - `tip`: log the tray's tool tip (its hidden window's text) as `tip ...`, or `tip none`.
 //! - `sound`: log the Sound card window's title and every child's text, one `row N text` each, or `sound none`; `box` does the same for a message box.
 //! - `click=ID`: press the child with that control ID in the Sound card window (`1` is Play a test sound).
+//! - `size=ID`: log `size ID WxH at X,Y` (pixels, X and Y from the window's client corner) for the child with that control ID in the Sound card window, or `size none`.
 //! - `die`: end at once.
 #![no_std]
 #![no_main]
@@ -117,6 +118,8 @@ extern "system" {
 	fn GetWindow(hwnd: Handle, command: u32) -> Handle;
 	fn GetDlgItem(hwnd: Handle, id: i32) -> Handle;
 	fn GetDlgCtrlID(hwnd: Handle) -> i32;
+	fn GetWindowRect(hwnd: Handle, rect: *mut [i32; 4]) -> i32;
+	fn ScreenToClient(hwnd: Handle, point: *mut [i32; 2]) -> i32;
 }
 
 static mut LOG: Handle = null_mut();
@@ -333,6 +336,53 @@ fn click(id: u32) {
 	}
 }
 
+/// A number as decimal text in `buf`; the digits are the tail of it.
+fn digits(mut value: u32, buf: &mut [u8; 11]) -> &[u8] {
+	let mut at = buf.len();
+	loop {
+		at -= 1;
+		buf[at] = b'0' + (value % 10) as u8;
+		value /= 10;
+		if value == 0 || at == 0 {
+			break;
+		}
+	}
+	&buf[at..]
+}
+
+/// Logs a control's size and place in the Sound card window (`size ID WxH at X,Y`).
+fn size(id: u32) {
+	// SAFETY: a window of another process; plain reads.
+	unsafe {
+		let sound = FindWindowA(b"HLTraySound\0".as_ptr(), null());
+		let button = if sound.is_null() {
+			null_mut()
+		} else {
+			GetDlgItem(sound, id as i32)
+		};
+		let mut rect = [0i32; 4];
+		if button.is_null() || GetWindowRect(button, &mut rect) == 0 {
+			say(&[b"size none"]);
+			return;
+		}
+		let mut corner = [rect[0], rect[1]];
+		ScreenToClient(sound, &mut corner);
+		let (mut a, mut b, mut c, mut d, mut e) = ([0u8; 11], [0u8; 11], [0u8; 11], [0u8; 11], [0u8; 11]);
+		say(&[
+			b"size ",
+			digits(id, &mut a),
+			b" ",
+			digits((rect[2] - rect[0]).max(0) as u32, &mut b),
+			b"x",
+			digits((rect[3] - rect[1]).max(0) as u32, &mut c),
+			b" at ",
+			digits(corner[0].max(0) as u32, &mut d),
+			b",",
+			digits(corner[1].max(0) as u32, &mut e),
+		]);
+	}
+}
+
 fn run(args: &[u8]) {
 	let mut words = args.split(|&b| b == b' ').filter(|w| !w.is_empty());
 	let Some(path) = words.next() else { return };
@@ -418,6 +468,7 @@ fn run(args: &[u8]) {
 			b"sound" => dump_window(b"HLTraySound\0", null(), b"sound"),
 			b"box" => dump_window(b"#32770\0", null(), b"box"),
 			b"click" => click(number(value)),
+			b"size" => size(number(value)),
 			b"die" => break,
 			_ => say(&[b"error unknown command ", word]),
 		}
