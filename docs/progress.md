@@ -2,6 +2,12 @@
 
 Newest first. Each entry says what is done, where its evidence is (`~/Documents/Liminal HQ/v86-host-link/`) and what is next.
 
+## 2026-12-04 — Status window icon and Power row
+
+- **Done.** The Host Link Status window has an application icon (WIN-38): the kit's 16 and 32 pixel frames, in the title bar, on the taskbar button and in Alt+Tab. The System tab's *Power* row looked for `power-shutdown` in the page's `hello`, which no page lists, so it always said the page could not shut the PC down; it now looks for the `power` channel.
+- **Not verified.** The taskbar button and Alt+Tab (Wine's desktop has neither) and a booted ReactOS or Windows 9x guest.
+- **Next.** Vendor the new `HLTRAY.EXE` into Quill.
+
 ## 2026-12-03 — Guest polish
 
 - **Done.** The Host Link Status window with four tabs (WIN-37); credits that survive a burst, a keepalive and a timeout answer while a paste is awaited, a given-up frame that is credited (WIN-35); the page's text written as `CF_UNICODETEXT` and `CF_TEXT`, and the clipboard's sequence read four times a second (WIN-36). Evidence: `Guest polish/`.

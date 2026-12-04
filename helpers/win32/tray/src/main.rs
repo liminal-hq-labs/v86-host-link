@@ -377,6 +377,17 @@ static ICONS: [&[u8]; 4] = [
 	ico(include_bytes!("../icons/error.ico")),
 ];
 
+/// The application icon: the kit's 16 and 32 pixel frames as 32-bit images, in that order (`icons/app.ico`).
+static APP_ICON: &[u8] = include_bytes!("../icons/app.ico");
+
+/// The DIB image of the `index`th picture in an `.ico` file, read from its directory.
+const fn ico_frame(file: &'static [u8], index: usize) -> &'static [u8] {
+	let entry = 6 + 16 * index;
+	let size = u32::from_le_bytes([file[entry + 8], file[entry + 9], file[entry + 10], file[entry + 11]]) as usize;
+	let offset = u32::from_le_bytes([file[entry + 12], file[entry + 13], file[entry + 14], file[entry + 15]]) as usize;
+	file.split_at(offset).1.split_at(size).0
+}
+
 const fn ico(file: &'static [u8]) -> &'static [u8] {
 	file.split_at(22).1
 }
@@ -504,6 +515,9 @@ static mut OWN: Handle = null_mut();
 static mut INSTANCE: Handle = null_mut();
 static mut TASKBAR: u32 = 0;
 static mut ICON_HANDLES: [Handle; 4] = [null_mut(); 4];
+/// The status window's icons: 16 by 16 for the title bar and 32 by 32 for the taskbar button and Alt+Tab.
+static mut APP_SMALL: Handle = null_mut();
+static mut APP_BIG: Handle = null_mut();
 static mut ADDED: bool = false;
 static mut SHOWN_LOOK: i32 = -1;
 static mut SHOWN_TIP: [u8; 64] = [0; 64];
@@ -1106,7 +1120,7 @@ unsafe fn system_row(row: usize) -> Line {
 			}
 		}
 		3 => {
-			line.s(if page_lists(b"power-shutdown") {
+			line.s(if page_lists(b"power") {
 				text::POWER_YES
 			} else {
 				text::POWER_NO
@@ -1326,6 +1340,9 @@ unsafe fn open_panel(tab: usize) {
 	if PANEL.is_null() {
 		return;
 	}
+	// WM_SETICON: the small icon (0) is the title bar's, the big one (1) the taskbar button's and Alt+Tab's.
+	SendMessageA(PANEL, 0x80, 0, APP_SMALL as isize);
+	SendMessageA(PANEL, 0x80, 1, APP_BIG as isize);
 	InitCommonControls();
 	// DEFAULT_GUI_FONT.
 	let font = GetStockObject(17);
@@ -1652,14 +1669,33 @@ unsafe fn run(command: &[u8]) {
 	}
 	INSTANCE = GetModuleHandleA(null());
 	let cursor = LoadCursorA(null_mut(), 32_512);
+	APP_SMALL = CreateIconFromResourceEx(
+		ico_frame(APP_ICON, 0).as_ptr(),
+		ico_frame(APP_ICON, 0).len() as u32,
+		1,
+		0x30000,
+		16,
+		16,
+		0,
+	);
+	APP_BIG = CreateIconFromResourceEx(
+		ico_frame(APP_ICON, 1).as_ptr(),
+		ico_frame(APP_ICON, 1).len() as u32,
+		1,
+		0x30000,
+		32,
+		32,
+		0,
+	);
 	// COLOR_BTNFACE + 1 is the dialog grey.
-	for (class, proc, background) in [
+	for (class, proc, background, icon) in [
 		(
 			text::MAIN_CLASS,
 			main_proc as unsafe extern "system" fn(Handle, u32, usize, isize) -> isize,
 			null_mut(),
+			null_mut(),
 		),
-		(text::SOUND_CLASS, sound_proc, 16 as Handle),
+		(text::SOUND_CLASS, sound_proc, 16 as Handle, APP_BIG),
 	] {
 		let class = WndClassA {
 			style: 0,
@@ -1667,7 +1703,7 @@ unsafe fn run(command: &[u8]) {
 			cls_extra: 0,
 			wnd_extra: 0,
 			instance: INSTANCE,
-			icon: null_mut(),
+			icon,
 			cursor,
 			background,
 			menu_name: null(),
@@ -1717,6 +1753,8 @@ unsafe fn run(command: &[u8]) {
 	for icon in ICON_HANDLES {
 		DestroyIcon(icon);
 	}
+	DestroyIcon(APP_SMALL);
+	DestroyIcon(APP_BIG);
 }
 
 #[no_mangle]
