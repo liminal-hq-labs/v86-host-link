@@ -74,19 +74,29 @@ describe("time ask", () => {
 		expect(isTimeAsk({ channel: "sys", op: "ask" })).toBe(false);
 	});
 
-	test("is answered at most once in two seconds, and a dropped ask does not move the window", () => {
+	test("answers an ask inside the window once, when the window ends, and drops the rest", () => {
 		expect(TIME_ASK_MIN_MS).toBe(2000);
-		const allow = createTimeAskLimiter();
-		expect(allow(10_000)).toBe(true);
-		expect(allow(10_001)).toBe(false);
-		expect(allow(11_999)).toBe(false);
-		expect(allow(12_000)).toBe(true);
-		expect(allow(13_000)).toBe(false);
-		expect(allow(14_000)).toBe(true);
+		const ask = createTimeAskLimiter();
+		expect(ask(10_000)).toBe(0);
+		// The second ask is answered at 12 000; the third and fourth add nothing to that.
+		expect(ask(10_001)).toBe(1999);
+		expect(ask(11_000)).toBeNull();
+		expect(ask(11_999)).toBeNull();
+	});
+
+	test("keeps the answers two seconds apart, trailing ones included", () => {
+		const ask = createTimeAskLimiter();
+		expect(ask(0)).toBe(0);
+		expect(ask(500)).toBe(1500); // answered at 2000
+		expect(ask(1999)).toBeNull();
+		expect(ask(2001)).toBe(1999); // after the trailing answer: a new window, answered at 4000
+		expect(ask(3999)).toBeNull();
+		expect(ask(6000)).toBe(0); // a quiet two seconds: answered at once
+		expect(ask(9000)).toBe(0);
 	});
 
 	test("answers the first ask whatever the clock says", () => {
-		expect(createTimeAskLimiter()(0)).toBe(true);
-		expect(createTimeAskLimiter()()).toBe(true);
+		expect(createTimeAskLimiter()(0)).toBe(0);
+		expect(createTimeAskLimiter()()).toBe(0);
 	});
 });

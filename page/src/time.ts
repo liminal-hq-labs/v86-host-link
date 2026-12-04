@@ -7,7 +7,7 @@
 /** How often the page repeats `time set` while the link is up, in milliseconds: a daylight saving change or a guest clock that drifted is put right within it. */
 export const TIME_SET_MS = 15 * 60 * 1000;
 
-/** The least time between two asks the page answers, in milliseconds: an ask inside it is dropped, because the answer to the one before is on its way or has arrived. */
+/** The length of the window in which the page answers one ask, in milliseconds: an ask inside it is answered once, when the window ends. */
 export const TIME_ASK_MIN_MS = 2000;
 
 /** Whether a message from the guest is `time ask`: the guest wants a fresh `time set` now (a tool's button, or a tool that started after the last one). */
@@ -16,15 +16,25 @@ export function isTimeAsk(message: { channel: string; op: string }): boolean {
 }
 
 /**
- * A rate limit for answering asks: the returned function takes the current time in milliseconds (`Date.now()` by default) and says whether this ask is to be
- * answered, which is when none was answered within `minMs`. A dropped ask does not move the window.
+ * A rate limit for answering asks: the returned function takes the current time in milliseconds (`Date.now()` by default) and says when to answer this ask.
+ * `0` is now (no answer went out within `minMs`). A number above 0 is the milliseconds to wait: the ask came inside the window, so one answer is due when it
+ * ends, and it is the last ask's, because the answer is made then, with the time then. `null` means an answer is already due, so this ask needs nothing more.
+ * The caller sets the timer; the limiter keeps none.
  */
-export function createTimeAskLimiter(minMs: number = TIME_ASK_MIN_MS): (now?: number) => boolean {
+export function createTimeAskLimiter(minMs: number = TIME_ASK_MIN_MS): (now?: number) => number | null {
+	// When the last answer went out, or is due to go out.
 	let answeredAt = Number.NEGATIVE_INFINITY;
+	let waiting = false;
 	return (now: number = Date.now()) => {
-		if (now - answeredAt < minMs) return false;
-		answeredAt = now;
-		return true;
+		if (waiting && now < answeredAt) return null;
+		waiting = false;
+		if (now - answeredAt >= minMs) {
+			answeredAt = now;
+			return 0;
+		}
+		answeredAt += minMs;
+		waiting = true;
+		return answeredAt - now;
 	};
 }
 
