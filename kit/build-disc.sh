@@ -34,6 +34,9 @@ for f in HOSTLINK.EXE HLAUDIO.DLL HLSYS.DLL HLPOWER.DLL HLLOG.DLL HLTRAY.EXE; do
 	[ -f "$helpers/$f" ] && cp "$helpers/$f" "$payload/$f"
 done
 
+# The wizard's side image: rendered from art/side.svg into the theme the setup project names (it is not kept in git).
+bash "$here/art/render-side.sh" "$project/installer/themes/hostlink-classic/side.bmp" "$dist/art/side-preview.png"
+
 if [ -z "$liminst" ] || [ -z "$runtime" ]; then
 	echo "build-disc: fetch-liminst.sh named no liminst or SETUP.EXE" >&2
 	exit 1

@@ -12,6 +12,9 @@
 /kit/dist/
 /kit/win32/installer/dist/
 
+# The setup wizard's side image, rendered from kit/art/side.svg by kit/build-disc.sh
+/kit/win32/installer/themes/hostlink-classic/side.bmp
+
 # JavaScript dependencies and build output
 node_modules/
 /dist/
