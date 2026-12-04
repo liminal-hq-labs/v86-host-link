@@ -2,6 +2,12 @@
 
 Newest first. Each entry says what is done, where its evidence is (`~/Documents/Liminal HQ/v86-host-link/`) and what is next.
 
+## 2026-12-04 — Clock tab and standard buttons
+
+- **Done.** *Host Link Status* has a *Clock* tab (WIN-40) between *Sound* and *System*: when the page last set the time, the time it sent, the guest's own time and zone, the page's zone and the next repeat. The tray subscribes to `time` for it. The buttons are the standard 75 by 23 pixels, the action button sized to its label (WIN-41). Under Wine, `make wine-tray` reads the Clock tab's rows and the buttons' sizes back (44 checks); screenshots of the Link, Clock and Sound tabs before and after are in `Quill/Try page polish/host-link-clock-tab/`.
+- **Not verified.** A booted ReactOS or Windows 9x guest, and `harness/check-tray.ts`, which predates the five-tab window (its row offsets and golden pixels are for the old 372 by 214 window).
+- **Next.** Vendor into Quill.
+
 ## 2026-12-04 — The visitor's own time in the guest
 
 - **Done.** `time set` is built. The page library has `timeSetFields`, `TIME_SET_MS` and `setRtcToLocal` (PAGE-22); the helper has `HLTIME.DLL` (WIN-39, GUEST-12), which sets the zone's bias from `local` minus `utc` with `SetTimeZoneInformation`. SPEC.md has a *Time* section and HL-23 has the measurements.

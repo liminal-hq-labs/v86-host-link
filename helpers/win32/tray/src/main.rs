@@ -1,12 +1,12 @@
 // HLTRAY.EXE: the Host Link Kit's tray icon and Sound card window. A client of HOSTLINK.EXE's local broker (WIN-4): it finds the helper's window,
-// subscribes to `audio` and `ctl`, shows the link in the notification area in four states, and, while its Sound card window is open, asks the
+// subscribes to `audio`, `ctl` and `time`, shows the link in the notification area in four states, and, while its Sound card window is open, asks the
 // page for `audio stats` (`audio watch`, HL-30). It changes nothing in the guest except to play the test tone.
 //
 // (c) Copyright 2026 Liminal HQ, Scott Morris
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! `HLTRAY.EXE` starts the tray icon (a second copy hands over to the first); `/sound` opens the Sound card window and `/status` the status
-//! box, in the running copy or a new one. The Sound card window is built with `CreateWindowEx`, not from a resource: no resource compiler is
+//! `HLTRAY.EXE` starts the tray icon (a second copy hands over to the first); `/sound`, `/clip`, `/time` and `/status` open the status window on
+//! its Sound, Clipboard, Clock or Link tab, in the running copy or a new one. The Sound card window is built with `CreateWindowEx`, not from a resource: no resource compiler is
 //! in the toolchain, and the controls are a table of rows. The icons are the 16-colour DIB images of `icons/`, made into icons with
 //! `CreateIconFromResourceEx`.
 #![no_std]
@@ -43,6 +43,7 @@ mod text {
 	pub const MENU_STATUS: &[u8] = b"Host link status\x85\0";
 	pub const MENU_CLIP: &[u8] = b"Clipboard\x85\0";
 	pub const MENU_SOUND: &[u8] = b"Sound card\x85\0";
+	pub const MENU_CLOCK: &[u8] = b"Clock\x85\0";
 	pub const MENU_ABOUT: &[u8] = b"About the Host Link Kit\0";
 	pub const MENU_EXIT: &[u8] = b"Exit\0";
 	// The Sound card window.
@@ -50,9 +51,9 @@ mod text {
 	pub const PLAY: &[u8] = b"&Play a test sound\0";
 	pub const SEND_BUTTON: &[u8] = b"&Send the clipboard to the page\0";
 	pub const CLOSE: &[u8] = b"&Close\0";
-	pub const TABS: [&[u8]; 4] = [b"Link\0", b"Clipboard\0", b"Sound\0", b"System\0"];
+	pub const TABS: [&[u8]; 5] = [b"Link\0", b"Clipboard\0", b"Sound\0", b"Clock\0", b"System\0"];
 	/// The labels of each tab's rows.
-	pub const LABELS: [&[&[u8]]; 4] = [
+	pub const LABELS: [&[&[u8]]; 5] = [
 		&[b"Helper:\0", b"Page:\0", b"Channels:\0", b"Extras:\0"],
 		&[
 			b"Sharing:\0",
@@ -69,6 +70,14 @@ mod text {
 			b"Page output:\0",
 			b"Microphone:\0",
 			b"PC volume:\0",
+		],
+		&[
+			b"Last set:\0",
+			b"Page's time:\0",
+			b"This PC's time:\0",
+			b"Time zone:\0",
+			b"Page's zone:\0",
+			b"Next repeat:\0",
 		],
 		&[b"System:\0", b"Memory:\0", b"Running for:\0", b"Power:\0", b"Log:\0"],
 	];
@@ -116,6 +125,15 @@ mod text {
 	pub const SEND_EMPTY: &[u8] = b"Nothing to send: the clipboard is empty or holds no text";
 	pub const SEND_REFUSED: &[u8] = b"The page is not sharing its clipboard";
 	pub const NO_SEND: &[u8] = b"Not used yet";
+	// The clock tab.
+	pub const CLOCK_NOT_SET: &[u8] = b"Not set yet";
+	pub const CLOCK_SET: &[u8] = b"Set from the page ";
+	pub const UTC: &[u8] = b"UTC";
+	pub const DAYLIGHT: &[u8] = b", daylight saving";
+	pub const ZONE_NOT_SENT: &[u8] = b"Not sent";
+	pub const NEXT_IN: &[u8] = b"In about ";
+	pub const NEXT_SOON: &[u8] = b"In under a minute";
+	pub const NEXT_DUE: &[u8] = b"Due now";
 	// The link and system tabs.
 	pub const ANY_PAGE: &[u8] = b"Connected to the page";
 	pub const SYSTEM_OS: &[u8] = b"Windows version ";
@@ -148,7 +166,7 @@ mod text {
 	// What the broker and the page say, and what this says to them.
 	pub const SUBSCRIBE: &[u8] = b"subscribe";
 	pub const CHANNELS: &[u8] = b"channels";
-	pub const CHANNEL_LIST: &[u8] = b"audio,ctl";
+	pub const CHANNEL_LIST: &[u8] = b"audio,ctl,time";
 	pub const SEND: &[u8] = b"send";
 	pub const WATCH: &[u8] = b"watch";
 	pub const STATUS_OP: &[u8] = b"status";
@@ -178,6 +196,7 @@ const APP_TRAY: u32 = 0x8001;
 const APP_SOUND: u32 = 0x8002;
 const APP_STATUS: u32 = 0x8003;
 const APP_CLIP: u32 = 0x8004;
+const APP_CLOCK: u32 = 0x8005;
 const WM_NOTIFY: u32 = 0x4E;
 const TCM_INSERTITEM: u32 = 0x1307;
 const TCM_GETCURSEL: u32 = 0x130B;
@@ -187,12 +206,19 @@ const TCN_SELCHANGE: u32 = 0xFFFF_FDD9;
 /// The status window's client size at 96 DPI.
 const PANEL_W: i32 = 440;
 const PANEL_H: i32 = 310;
+/// A standard push button at 96 DPI: 75 by 23 pixels, 8 pixels from the window's edge, with 8 between it and the tabs. A button with a longer
+/// label grows to the label and 20 pixels (10 each side) of room.
+const BUTTON_W: i32 = 75;
+const BUTTON_H: i32 = 23;
+const MARGIN: i32 = 8;
+const BUTTON_PAD: i32 = 20;
 
 const ID_PLAY: usize = 1;
 const ID_CLOSE: usize = 2;
 const ID_STATUS: usize = 101;
 const ID_SOUND: usize = 102;
 const ID_CLIP: usize = 105;
+const ID_CLOCK: usize = 106;
 const ID_ABOUT: usize = 103;
 const ID_EXIT: usize = 104;
 
@@ -252,6 +278,31 @@ struct MemoryStatus {
 	avail_virt: u32,
 }
 
+/// `SYSTEMTIME`.
+#[repr(C)]
+struct SystemTime {
+	year: u16,
+	month: u16,
+	day_of_week: u16,
+	day: u16,
+	hour: u16,
+	minute: u16,
+	second: u16,
+	millis: u16,
+}
+
+/// `TIME_ZONE_INFORMATION`.
+#[repr(C)]
+struct ZoneInfo {
+	bias: i32,
+	standard_name: [u16; 32],
+	standard_date: [u16; 8],
+	standard_bias: i32,
+	daylight_name: [u16; 32],
+	daylight_date: [u16; 8],
+	daylight_bias: i32,
+}
+
 #[repr(C)]
 struct TabItem {
 	mask: u32,
@@ -290,6 +341,8 @@ extern "system" {
 	fn GetCommandLineA() -> *const u8;
 	fn GetTickCount() -> u32;
 	fn GetVersion() -> u32;
+	fn GetLocalTime(time: *mut SystemTime);
+	fn GetTimeZoneInformation(zone: *mut ZoneInfo) -> u32;
 	fn GlobalMemoryStatus(status: *mut MemoryStatus);
 }
 
@@ -339,6 +392,8 @@ extern "system" {
 	fn SetFocus(hwnd: Handle) -> Handle;
 	fn SetForegroundWindow(hwnd: Handle) -> i32;
 	fn GetSystemMetrics(index: i32) -> i32;
+	fn GetDC(hwnd: Handle) -> Handle;
+	fn ReleaseDC(hwnd: Handle, dc: Handle) -> i32;
 	fn AdjustWindowRectEx(rect: *mut Rect, style: u32, menu: i32, ex: u32) -> i32;
 	fn LoadCursorA(instance: Handle, name: usize) -> Handle;
 	fn GetCursorPos(point: *mut [i32; 2]) -> i32;
@@ -362,6 +417,8 @@ extern "system" {
 #[link(name = "gdi32", kind = "raw-dylib", import_name_type = "undecorated")]
 extern "system" {
 	fn GetStockObject(index: i32) -> Handle;
+	fn SelectObject(dc: Handle, object: Handle) -> Handle;
+	fn GetTextExtentPoint32A(dc: Handle, text: *const u8, len: i32, size: *mut [i32; 2]) -> i32;
 }
 
 #[link(name = "winmm", kind = "raw-dylib", import_name_type = "undecorated")]
@@ -426,6 +483,13 @@ struct Link {
 	mixer_len: usize,
 	// The helper's `status` answer: how the clipboard sharing stands.
 	clip: ClipInfo,
+	// The page's newest `time set`: its `local` field, its `zone` and when it came (zero in `time_at` means none yet). The guest's own clock does not
+	// go when the page does, so these stay when the link drops.
+	time_local: [u8; 24],
+	time_local_len: usize,
+	time_zone: [u8; 40],
+	time_zone_len: usize,
+	time_at: u32,
 }
 
 /// The helper's `status` answer, and when it came. `NEVER` in an `ago` field means that way has not moved yet.
@@ -487,6 +551,11 @@ impl Link {
 			mixer: [0; 160],
 			mixer_len: 0,
 			clip: ClipInfo::new(),
+			time_local: [0; 24],
+			time_local_len: 0,
+			time_zone: [0; 40],
+			time_zone_len: 0,
+			time_at: 0,
 		}
 	}
 
@@ -494,6 +563,8 @@ impl Link {
 	fn forget_facts(&mut self) {
 		let (devices, mixer) = (self.devices, self.mixer);
 		let (devices_len, mixer_len) = (self.devices_len, self.mixer_len);
+		let (time_local, time_zone) = (self.time_local, self.time_zone);
+		let (time_local_len, time_zone_len, time_at) = (self.time_local_len, self.time_zone_len, self.time_at);
 		let helper = self.helper;
 		let subscribed = self.subscribed;
 		*self = Link::new();
@@ -501,6 +572,8 @@ impl Link {
 		self.subscribed = subscribed;
 		(self.devices, self.mixer) = (devices, mixer);
 		(self.devices_len, self.mixer_len) = (devices_len, mixer_len);
+		(self.time_local, self.time_zone) = (time_local, time_zone);
+		(self.time_local_len, self.time_zone_len, self.time_at) = (time_local_len, time_zone_len, time_at);
 	}
 }
 
@@ -527,11 +600,11 @@ static mut PANEL: Handle = null_mut();
 static mut TAB_CONTROL: Handle = null_mut();
 static mut TAB: usize = 0;
 const MAX_ROWS: usize = 7;
-const ROWS_IN: [usize; 4] = [4, 5, 7, 5];
-static mut ROW_LABELS: [[Handle; MAX_ROWS]; 4] = [[null_mut(); MAX_ROWS]; 4];
-static mut ROW_VALUES: [[Handle; MAX_ROWS]; 4] = [[null_mut(); MAX_ROWS]; 4];
+const ROWS_IN: [usize; 5] = [4, 5, 7, 6, 5];
+static mut ROW_LABELS: [[Handle; MAX_ROWS]; 5] = [[null_mut(); MAX_ROWS]; 5];
+static mut ROW_VALUES: [[Handle; MAX_ROWS]; 5] = [[null_mut(); MAX_ROWS]; 5];
 static mut ACTION: Handle = null_mut();
-static mut SHOWN_ROWS: [[[u8; 96]; MAX_ROWS]; 4] = [[[0; 96]; MAX_ROWS]; 4];
+static mut SHOWN_ROWS: [[[u8; 96]; MAX_ROWS]; 5] = [[[0; 96]; MAX_ROWS]; 5];
 /// The clipboard send: when it was asked for, how many offers the helper had made then, and what came of it (0 none, 1 waiting, 2 done, 3 empty, 4 refused).
 static mut SEND_AT: u32 = 0;
 static mut SEND_BASE: u32 = 0;
@@ -837,6 +910,7 @@ unsafe fn on_notice(bytes: &[u8]) {
 						LINK.error_at = GetTickCount() | 1;
 					}
 				}
+				Some(b"time") if from_page => on_time(&message),
 				Some(b"audio") if from_page => on_audio(&message),
 				Some(b"audio") => on_card(&message, inner),
 				_ => {}
@@ -844,6 +918,16 @@ unsafe fn on_notice(bytes: &[u8]) {
 		}
 		_ => {}
 	}
+}
+
+/// The page's `time set`: what it sent and when, for the Clock tab (the module that sets the zone is the helper's; this only watches).
+unsafe fn on_time(message: &Body<'_>) {
+	if message.op() != b"set" {
+		return;
+	}
+	LINK.time_local_len = copy_into(&mut LINK.time_local, message.get(b"local").unwrap_or(&[]));
+	LINK.time_zone_len = copy_into(&mut LINK.time_zone, message.get(b"zone").unwrap_or(&[]));
+	LINK.time_at = GetTickCount() | 1;
 }
 
 /// The helper's audio module spoke: its newest devices and mixer are kept whole for the rows.
@@ -1083,6 +1167,115 @@ unsafe fn link_row(row: usize) -> Line {
 	line
 }
 
+/// How often the page repeats `time set` (SPEC.md, Time): 15 minutes.
+const REPEAT_SECS: u32 = 15 * 60;
+
+/// Appends a number as two digits.
+fn two(line: &mut Line, value: u32) {
+	if value < 10 {
+		line.s(b"0");
+	}
+	line.n(value);
+}
+
+/// The guest's offset from UTC as "UTC-05:00" (a zone west of Greenwich has a positive bias), with the zone's own name when it has one and
+/// "daylight saving" when the system says it is in effect. The page's name for the zone is the system's, since the module gave it.
+unsafe fn zone_line(line: &mut Line) {
+	let mut zone: ZoneInfo = core::mem::zeroed();
+	let id = GetTimeZoneInformation(&mut zone);
+	// TIME_ZONE_ID_INVALID.
+	if id == u32::MAX {
+		line.s(text::UNKNOWN);
+		return;
+	}
+	let bias = zone.bias
+		+ match id {
+			1 => zone.standard_bias,
+			2 => zone.daylight_bias,
+			_ => 0,
+		};
+	let east = -bias;
+	line.s(text::UTC).s(if east < 0 { b"-" } else { b"+" });
+	two(line, east.unsigned_abs() / 60);
+	line.s(b":");
+	two(line, east.unsigned_abs() % 60);
+	let name = if id == 2 { &zone.daylight_name } else { &zone.standard_name };
+	if name.first().is_some_and(|&c| c != 0) {
+		line.s(b" (");
+		for &unit in name.iter().take_while(|&&unit| unit != 0) {
+			let letter = [if (0x20..0x7F).contains(&unit) { unit as u8 } else { b'?' }];
+			line.s(&letter);
+		}
+		line.s(b")");
+	}
+	if id == 2 {
+		line.s(text::DAYLIGHT);
+	}
+}
+
+/// The Clock tab: what the page last sent and when, the guest's own time and zone, and when the page repeats itself.
+unsafe fn clock_row(row: usize) -> Line {
+	let mut line = Line::new();
+	let secs = GetTickCount().wrapping_sub(LINK.time_at) / 1_000;
+	let have = LINK.time_at != 0;
+	match row {
+		0 => {
+			if have {
+				line.s(text::CLOCK_SET);
+				ago(&mut line, secs);
+			} else {
+				line.s(text::CLOCK_NOT_SET);
+			}
+		}
+		1 => {
+			let local = LINK.time_local.get(..LINK.time_local_len.min(19)).unwrap_or(&[]);
+			if local.is_empty() {
+				line.s(text::UNKNOWN);
+			}
+			for &b in local {
+				line.s(&[if b == b'T' { b' ' } else { b }]);
+			}
+		}
+		2 => {
+			let mut now: SystemTime = core::mem::zeroed();
+			GetLocalTime(&mut now);
+			line.n(u32::from(now.year)).s(b"-");
+			two(&mut line, u32::from(now.month));
+			line.s(b"-");
+			two(&mut line, u32::from(now.day));
+			line.s(b" ");
+			two(&mut line, u32::from(now.hour));
+			line.s(b":");
+			two(&mut line, u32::from(now.minute));
+			line.s(b":");
+			two(&mut line, u32::from(now.second));
+		}
+		3 => zone_line(&mut line),
+		4 => {
+			let name = LINK.time_zone.get(..LINK.time_zone_len).unwrap_or(&[]);
+			if !have {
+				line.s(text::UNKNOWN);
+			} else if name.is_empty() {
+				line.s(text::ZONE_NOT_SENT);
+			} else {
+				line.s(name);
+			}
+		}
+		_ => {
+			if !LINK.up || !have {
+				line.s(text::NO_PAGE);
+			} else if secs >= REPEAT_SECS {
+				line.s(text::NEXT_DUE);
+			} else if REPEAT_SECS - secs < 60 {
+				line.s(text::NEXT_SOON);
+			} else {
+				line.s(text::NEXT_IN).n((REPEAT_SECS - secs).div_ceil(60)).s(text::MINUTES);
+			}
+		}
+	}
+	line
+}
+
 unsafe fn system_row(row: usize) -> Line {
 	let mut line = Line::new();
 	match row {
@@ -1139,7 +1332,8 @@ unsafe fn row_text(tab: usize, row: usize) -> Line {
 	match tab {
 		0 => return link_row(row),
 		1 => return clip_row(row),
-		3 => return system_row(row),
+		3 => return clock_row(row),
+		4 => return system_row(row),
 		_ => {}
 	}
 	let link = &LINK;
@@ -1274,10 +1468,37 @@ unsafe fn settle_send() {
 	}
 }
 
+/// Gives the action button its label and a width that fits it (never under the standard 75 pixels), at the standard height, from the window's left margin.
+unsafe fn size_action(label: &[u8]) {
+	SetWindowTextA(ACTION, label.as_ptr());
+	// The width of the label in the button's font, without the `&` that marks its mnemonic.
+	let mut shown = [0u8; 64];
+	let mut len = 0;
+	for &b in label.iter().take_while(|&&b| b != 0) {
+		if b != b'&' {
+			if let Some(slot) = shown.get_mut(len) {
+				*slot = b;
+				len += 1;
+			}
+		}
+	}
+	let mut size = [0i32; 2];
+	let dc = GetDC(ACTION);
+	if !dc.is_null() {
+		let old = SelectObject(dc, GetStockObject(17));
+		GetTextExtentPoint32A(dc, shown.as_ptr(), len as i32, &mut size);
+		SelectObject(dc, old);
+		ReleaseDC(ACTION, dc);
+	}
+	let width = (size[0] + BUTTON_PAD).max(BUTTON_W);
+	// SWP_NOZORDER | SWP_NOACTIVATE.
+	SetWindowPos(ACTION, null_mut(), MARGIN, PANEL_H - MARGIN - BUTTON_H, width, BUTTON_H, 0x14);
+}
+
 /// Shows one tab: its rows and its action button, and tells the page whether the sound tab is the one open (it streams `audio stats` only then).
 unsafe fn show_tab(tab: usize) {
-	TAB = tab.min(3);
-	for t in 0..4 {
+	TAB = tab.min(4);
+	for t in 0..5 {
 		for row in 0..ROWS_IN[t] {
 			let show = if t == TAB { 5 } else { 0 };
 			ShowWindow(ROW_LABELS[t][row], show);
@@ -1286,11 +1507,11 @@ unsafe fn show_tab(tab: usize) {
 	}
 	match TAB {
 		1 => {
-			SetWindowTextA(ACTION, text::SEND_BUTTON.as_ptr());
+			size_action(text::SEND_BUTTON);
 			ShowWindow(ACTION, 5);
 		}
 		2 => {
-			SetWindowTextA(ACTION, text::PLAY.as_ptr());
+			size_action(text::PLAY);
 			ShowWindow(ACTION, 5);
 		}
 		_ => {
@@ -1351,10 +1572,10 @@ unsafe fn open_panel(tab: usize) {
 		text::TAB_CLASS,
 		b"\0".as_ptr(),
 		0x10000,
-		8,
-		8,
-		PANEL_W - 16,
-		PANEL_H - 56,
+		MARGIN,
+		MARGIN,
+		PANEL_W - 2 * MARGIN,
+		PANEL_H - 3 * MARGIN - BUTTON_H - MARGIN,
 		0,
 		PANEL,
 		font,
@@ -1395,10 +1616,10 @@ unsafe fn open_panel(tab: usize) {
 		text::BUTTON,
 		text::PLAY.as_ptr(),
 		0x10001,
-		8,
-		PANEL_H - 40,
-		188,
-		28,
+		MARGIN,
+		PANEL_H - MARGIN - BUTTON_H,
+		BUTTON_W,
+		BUTTON_H,
 		ID_PLAY,
 		PANEL,
 		font,
@@ -1407,10 +1628,10 @@ unsafe fn open_panel(tab: usize) {
 		text::BUTTON,
 		text::CLOSE.as_ptr(),
 		0x10000,
-		PANEL_W - 84,
-		PANEL_H - 40,
-		76,
-		28,
+		PANEL_W - MARGIN - BUTTON_W,
+		PANEL_H - MARGIN - BUTTON_H,
+		BUTTON_W,
+		BUTTON_H,
 		ID_CLOSE,
 		PANEL,
 		font,
@@ -1536,6 +1757,7 @@ unsafe fn show_menu(hwnd: Handle) {
 	AppendMenuA(menu, 0, ID_STATUS, text::MENU_STATUS.as_ptr());
 	AppendMenuA(menu, 0, ID_CLIP, text::MENU_CLIP.as_ptr());
 	AppendMenuA(menu, 0, ID_SOUND, text::MENU_SOUND.as_ptr());
+	AppendMenuA(menu, 0, ID_CLOCK, text::MENU_CLOCK.as_ptr());
 	AppendMenuA(menu, 0, ID_ABOUT, text::MENU_ABOUT.as_ptr());
 	// MF_SEPARATOR.
 	AppendMenuA(menu, 0x800, 0, null());
@@ -1552,6 +1774,7 @@ unsafe fn show_menu(hwnd: Handle) {
 		ID_STATUS => open_panel(0),
 		ID_CLIP => open_panel(1),
 		ID_SOUND => open_panel(2),
+		ID_CLOCK => open_panel(3),
 		ID_ABOUT => {
 			MessageBoxA(null_mut(), text::ABOUT.as_ptr(), text::ABOUT_TITLE.as_ptr(), 0x10040);
 		}
@@ -1612,6 +1835,10 @@ unsafe extern "system" fn main_proc(hwnd: Handle, msg: u32, wparam: usize, lpara
 			open_panel(1);
 			0
 		}
+		APP_CLOCK => {
+			open_panel(3);
+			0
+		}
 		WM_DESTROY => {
 			PostQuitMessage(0);
 			0
@@ -1626,7 +1853,7 @@ unsafe extern "system" fn main_proc(hwnd: Handle, msg: u32, wparam: usize, lpara
 	}
 }
 
-/// Which switch is on the command line (after the program's own name): `/sound`, `/status` or neither.
+/// Which switch is on the command line (after the program's own name): `/sound`, `/status`, `/clip`, `/time` or none.
 fn switch(command: &[u8]) -> u32 {
 	let mut at = 0;
 	if command.first() == Some(&b'"') {
@@ -1652,6 +1879,9 @@ fn switch(command: &[u8]) -> u32 {
 			}
 			if word.eq_ignore_ascii_case(b"cl") {
 				return APP_CLIP;
+			}
+			if word.eq_ignore_ascii_case(b"ti") {
+				return APP_CLOCK;
 			}
 		}
 		rest = tail;

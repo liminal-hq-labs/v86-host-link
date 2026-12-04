@@ -12,6 +12,7 @@ and reads logs. Every process this starts is stopped by its own PID; the one `wi
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 import time
@@ -105,7 +106,7 @@ def scenario_alone(wine, evidence, shots):
 
 
 def scenario_fake_broker(wine, evidence, shots):
-	"""The tray started before the helper finds it, subscribes to `audio,ctl`, and follows a scripted link: its states, its tip, its rows."""
+	"""The tray started before the helper finds it, subscribes to `audio,ctl,time`, and follows a scripted link: its states, its tip, its rows."""
 	folder = wine.folder("fake", {"HLTRAY.EXE": "HLTRAY.EXE", "HLTRAYT.EXE": "test/HLTRAYT.EXE"})
 	proc = tray(wine, folder, "tray-fake", ["/sound"])
 	try:
@@ -116,7 +117,7 @@ def scenario_fake_broker(wine, evidence, shots):
 			"msg=audio:out:op=devices&out=1&in=1&mixers=1&outname=TestCard&driver=5.1",
 			"msg=audio:out:op=mixer&master=70&mastermute=0&wave=40&wavemute=1&lines=2&source=user",
 			"msg=audio:in:op=host&output=on&mic=unavailable&volume=70",
-			"msg=audio:in:op=stats&frames=1000&underruns=0&rate=22050", "wait=700", "sound",
+			"msg=audio:in:op=stats&frames=1000&underruns=0&rate=22050", "wait=700", "sound", "size=1", "size=2",
 			"msg=audio:in:op=stats&frames=23050&underruns=3&rate=22050", "wait=700", "sound",
 			"wait=1800", "msg=audio:in:op=stats&frames=23050&underruns=3&rate=22050", "wait=300", "sound",
 			"msg=audio:in:op=host&output=suspended&mic=on&volume=70", "wait=800", "tip",
@@ -128,7 +129,7 @@ def scenario_fake_broker(wine, evidence, shots):
 		lines = tool(wine, folder, "fake", commands, 120, (13.5, os.path.join(shots, "wine-fake-broker.png")) if shots else None)
 		evidence.append("fake broker:\n  " + "\n  ".join(lines))
 		rx = [line for line in lines if line.startswith("rx ")]
-		record("the tray subscribes to audio and ctl", any(line.startswith("rx op=subscribe|channels=audio,ctl|") for line in rx), repr(rx[:2]))
+		record("the tray subscribes to audio and ctl", any(line.startswith("rx op=subscribe|channels=audio,ctl,time|") for line in rx), repr(rx[:2]))
 		tips = [line for line in lines if line.startswith("tip ")]
 		record("before the link is up the tip says there is no page", bool(tips) and tips[0] == "tip Host link: no page connected", repr(tips[:1]))
 		record("the tip names the page's channels", any(tip.startswith("tip Host link connected: clipboard, files, clock, screen, audio") for tip in tips), repr(tips[:3]))
@@ -147,9 +148,53 @@ def scenario_fake_broker(wine, evidence, shots):
 		opened = [line for line in rx if "op=watch" in line and "state=open" in line]
 		record("the open window asks the page to watch (audio watch state=open)", len(opened) >= 2, "%d requests" % len(opened))
 		record("the tray pings the page when the link comes up (audio watch)", any("op=watch" in line for line in rx), "")
+		sizes = [line for line in lines if line.startswith("size ")]
+		play = re.match(r"size 1 (\d+)x23 at 8,(\d+)", sizes[0]) if sizes else None
+		close = re.match(r"size 2 75x23 at (\d+),(\d+)", sizes[1]) if len(sizes) > 1 else None
+		record("the Play button is the standard 23 pixels high and sized to its label (75 to 130 wide)", bool(play) and 75 <= int(play.group(1)) <= 130, repr(sizes)[:200])
+		record("the Close button is 75 by 23 and level with the Play button, 8 pixels from the window's right edge", bool(play and close) and play.group(2) == close.group(2) and int(close.group(1)) + 75 == 440 - 8, repr(sizes)[:200])
 		record("the test sound's button was pressed without a crash", "click ok" in lines and proc.poll() is None, "")
 		closed = [line for line in rx if "op=watch" in line and "state=closed" in line]
 		record("closing the window tells the page (audio watch state=closed)", len(closed) >= 1 and "sound none" in lines, "%d requests" % len(closed))
+	finally:
+		stop(proc)
+		restart_wine(wine)
+
+
+def scenario_clock(wine, evidence, shots):
+	"""The Clock tab (`/time`) and the status window's buttons: the page's `time set` reaches the rows, the guest's own time and zone are read, and the
+	buttons are the standard 75 by 23 pixels (the Play button grows to its label), 8 pixels from the window's edges."""
+	folder = wine.folder("clock", {"HLTRAY.EXE": "HLTRAY.EXE", "HLTRAYT.EXE": "test/HLTRAYT.EXE"})
+	proc = tray(wine, folder, "tray-clock", ["/time"])
+	try:
+		time.sleep(3.0)
+		commands = [
+			"broker", "wait=3500",
+			"link=up:clip,file,time,display,audio",
+			"wait=700", "sound", "size=1", "size=2",
+			"msg=time:in:op=set&local=2026-12-04T12:14:00.000&utc=1796404440000&zone=America/Toronto", "wait=1500", "sound",
+			"msg=time:in:op=set&local=2026-12-04T12:15:00.000&utc=1796404500000", "wait=1500", "sound",
+			"link=down", "wait=800", "sound",
+		]
+		lines = tool(wine, folder, "clock", commands, 60, (9.0, os.path.join(shots, "wine-clock-tab.png")) if shots else None)
+		evidence.append("clock tab:\n  " + "\n  ".join(lines))
+		rx = [line for line in lines if line.startswith("rx ")]
+		record("the tray subscribes to the time channel", any("channels=audio,ctl,time" in line for line in rx), repr(rx[:2])[:300])
+		windows = []
+		for index, line in enumerate(lines):
+			if line.startswith("sound "):
+				windows.append([row[len("row NN #N "):] for row in lines[index + 1 :] if row.startswith("row ")])
+		record("the window has five tabs' rows, the Clock tab's among them", bool(windows) and "Last set:" in windows[0] and "Next repeat:" in windows[0] and "Log:" in windows[0], repr(windows[:1])[:300])
+		record("before the page sends the time the Clock tab says so", bool(windows) and "Not set yet" in windows[0], repr(windows[:1])[:300])
+		record("the guest's own time is shown as a date and a time", any(re.search(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$", row) for row in windows[0]) if windows else False, repr(windows[:1])[:300])
+		record("the guest's zone is shown as an offset from UTC", any(re.match(r"^UTC[+-]\d\d:\d\d", row) for row in windows[0]) if windows else False, repr(windows[:1])[:300])
+		record("the page's time, when it was set and its zone are shown", len(windows) > 1 and "2026-12-04 12:14:00" in windows[1] and any(row.startswith("Set from the page ") for row in windows[1]) and "America/Toronto" in windows[1], repr(windows[1:2])[:300])
+		record("the next repeat is counted from the page's last time", len(windows) > 1 and "In about 15 min" in windows[1], repr(windows[1:2])[:300])
+		record("a time sent with no zone says so", len(windows) > 2 and "2026-12-04 12:15:00" in windows[2] and "Not sent" in windows[2], repr(windows[2:3])[:300])
+		record("a link that goes down keeps what the page last sent and waits for the page", len(windows) > 3 and "2026-12-04 12:15:00" in windows[3] and "Waiting for the page" in windows[3], repr(windows[3:4])[:300])
+		sizes = [line for line in lines if line.startswith("size ")]
+		record("the Play button starts at the standard 75 by 23 pixels", any(re.match(r"size 1 (\d+)x23 at 8,", line) and int(line.split()[2].split("x")[0]) >= 75 for line in sizes), repr(sizes)[:300])
+		record("the Close button is 75 by 23 pixels, 8 pixels from the window's right edge", any(line.startswith("size 2 75x23 at 357,") for line in sizes), repr(sizes)[:300])
 	finally:
 		stop(proc)
 		restart_wine(wine)
@@ -218,7 +263,7 @@ def main():
 	print("wine: %s, display %s, prefix %s" % (subprocess.run(["wine", "--version"], capture_output=True, text=True, env=wine.env).stdout.strip(), args.display, wine.prefix))
 	wine.up()
 	try:
-		for name, scenario in (("real", scenario_real_helper), ("alone", scenario_alone), ("fake", scenario_fake_broker)):
+		for name, scenario in (("real", scenario_real_helper), ("alone", scenario_alone), ("fake", scenario_fake_broker), ("clock", scenario_clock)):
 			if args.only and args.only != name:
 				continue
 			try:
