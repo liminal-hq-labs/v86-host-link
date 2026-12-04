@@ -27,6 +27,7 @@ pub mod broker;
 pub mod caps;
 pub mod modules;
 pub mod text;
+pub mod time;
 
 use broker::{parse_channels, Broker};
 use caps::{CapsBuf, PageCaps};

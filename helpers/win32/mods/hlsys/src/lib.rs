@@ -1,4 +1,4 @@
-// HLSYS.DLL, HLPOWER.DLL and HLLOG.DLL: the kit's modules for the channels `sys`, `power` and `log`. One source, one feature and one DLL for
+// HLSYS.DLL, HLPOWER.DLL, HLLOG.DLL and HLTIME.DLL: the kit's modules for the channels `sys`, `power`, `log` and `time`. One source, one feature and one DLL for
 // each, because a module serves one channel (GUEST-4).
 //
 // (c) Copyright 2026 Liminal HQ, Scott Morris
@@ -11,6 +11,10 @@
 //!   (the helper answers both itself, so the window hook never sees them) and become `power ending`; `power shutdown` and `restart` call
 //!   `ExitWindowsEx`, with `SeShutdownPrivilege` enabled through ADVAPI32 where it exists (feature `power-shutdown`).
 //! - **`log`** (HLLOG.DLL): `log level` sets the least severe level the module's own lines carry and is acknowledged with a line.
+//! - **`time`** (HLTIME.DLL): `time set` carries the visitor's wall time and the same instant in UTC; the module takes the zone's bias from the pair
+//!   and calls `SetTimeZoneInformation` with it (feature `time-zone`), with `SeTimeZonePrivilege` enabled where ADVAPI32 has the calls. v86's clock
+//!   does not move for `SetLocalTime`, but the guest re-reads the RTC (which runs on the host's UTC) when the zone changes, so one call sets both the
+//!   zone and the clock (HL-13).
 //!
 //! No thread, no allocation, no polling, no panic: the state is the module's own `.bss`, the helper's one thread makes every call, and every
 //! count that could overflow wraps or saturates.
@@ -21,14 +25,19 @@
 #[cfg(any(
 	all(feature = "sys", feature = "power"),
 	all(feature = "sys", feature = "log"),
+	all(feature = "sys", feature = "time"),
 	all(feature = "power", feature = "log"),
-	not(any(feature = "sys", feature = "power", feature = "log"))
+	all(feature = "power", feature = "time"),
+	all(feature = "log", feature = "time"),
+	not(any(feature = "sys", feature = "power", feature = "log", feature = "time"))
 ))]
-compile_error!("build exactly one of the features `sys`, `power` and `log`");
+compile_error!("build exactly one of the features `sys`, `power`, `log` and `time`");
 
-use host_link_wire::{Body, BodyWriter};
+use host_link_wire::Body;
+#[cfg(not(feature = "time"))]
+use host_link_wire::BodyWriter;
 use hostlink_modabi::{check_start, padded, ChanInfoV1, ChanStartV1, ChanTableV1, HostV1, Status, ABI_MAJOR, ABI_MINOR};
-#[cfg(feature = "power")]
+#[cfg(any(feature = "power", feature = "time"))]
 use hostlink_modabi::{LOG_INFO, LOG_WARN};
 use quill_w32rt::dll::struct_at;
 
@@ -46,6 +55,7 @@ unsafe fn host() -> Option<&'static HostV1> {
 	HOST.as_ref()
 }
 
+#[cfg(not(feature = "time"))]
 /// Queues `body` on `channel` for the page. The helper refuses it when no page listed the channel; the module has nothing to do about that.
 unsafe fn send(channel: &[u8], body: &[u8]) -> u32 {
 	match host().and_then(|host| host.send) {
@@ -55,7 +65,7 @@ unsafe fn send(channel: &[u8], body: &[u8]) -> u32 {
 }
 
 /// A line for the page's log, through the helper.
-#[cfg(feature = "power")]
+#[cfg(any(feature = "power", feature = "time"))]
 unsafe fn log(level: u32, text: &[u8]) {
 	if let Some(log) = host().and_then(|host| host.log) {
 		log(level, text.as_ptr(), text.len() as u32);
@@ -353,6 +363,71 @@ mod chan {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
+// Privileges (power and time)
+// ---------------------------------------------------------------------------------------------------------------------------
+
+#[cfg(any(feature = "power", feature = "time"))]
+mod privilege {
+	use core::ffi::c_void;
+
+	const TOKEN_ADJUST_PRIVILEGES_QUERY: u32 = 0x28;
+	const SE_PRIVILEGE_ENABLED: u32 = 2;
+
+	#[repr(C)]
+	struct TokenPrivileges {
+		count: u32,
+		luid_low: u32,
+		luid_high: i32,
+		attributes: u32,
+	}
+
+	type OpenProcessToken = unsafe extern "system" fn(*mut c_void, u32, *mut *mut c_void) -> i32;
+	type LookupPrivilegeValueA = unsafe extern "system" fn(*const u8, *const u8, *mut u64) -> i32;
+	type AdjustTokenPrivileges =
+		unsafe extern "system" fn(*mut c_void, i32, *const TokenPrivileges, u32, *mut c_void, *mut u32) -> i32;
+
+	#[link(name = "kernel32", kind = "raw-dylib", import_name_type = "undecorated")]
+	extern "system" {
+		fn FreeLibrary(module: *mut c_void) -> i32;
+		fn GetCurrentProcess() -> *mut c_void;
+		fn GetProcAddress(module: *mut c_void, name: *const u8) -> *const c_void;
+		fn LoadLibraryA(name: *const u8) -> *mut c_void;
+	}
+
+	/// Turns on the privilege `name` (a NUL-terminated `SeXxxPrivilege`) for the process, where ADVAPI32 has the calls (NT and ReactOS; Windows 9x has
+	/// no privileges).
+	pub unsafe fn enable(name: &[u8]) {
+		let advapi = LoadLibraryA(b"advapi32.dll\0".as_ptr());
+		if advapi.is_null() {
+			return;
+		}
+		let open = GetProcAddress(advapi, b"OpenProcessToken\0".as_ptr());
+		let lookup = GetProcAddress(advapi, b"LookupPrivilegeValueA\0".as_ptr());
+		let adjust = GetProcAddress(advapi, b"AdjustTokenPrivileges\0".as_ptr());
+		if !open.is_null() && !lookup.is_null() && !adjust.is_null() {
+			let open = core::mem::transmute::<*const c_void, OpenProcessToken>(open);
+			let lookup = core::mem::transmute::<*const c_void, LookupPrivilegeValueA>(lookup);
+			let adjust = core::mem::transmute::<*const c_void, AdjustTokenPrivileges>(adjust);
+			let mut token: *mut c_void = core::ptr::null_mut();
+			let mut luid = 0u64;
+			// The token handle stays open until the process ends: closing it needs one more import, and the module is loaded once.
+			if open(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES_QUERY, &mut token) != 0
+				&& lookup(core::ptr::null(), name.as_ptr(), &mut luid) != 0
+			{
+				let privileges = TokenPrivileges {
+					count: 1,
+					luid_low: luid as u32,
+					luid_high: (luid >> 32) as i32,
+					attributes: SE_PRIVILEGE_ENABLED,
+				};
+				adjust(token, 0, &privileges, 0, core::ptr::null_mut(), core::ptr::null_mut());
+			}
+		}
+		FreeLibrary(advapi);
+	}
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
 // power
 // ---------------------------------------------------------------------------------------------------------------------------
 
@@ -371,33 +446,15 @@ mod chan {
 	const EWX_SHUTDOWN: u32 = 1;
 	const EWX_REBOOT: u32 = 2;
 	const EWX_POWEROFF: u32 = 8;
-	const TOKEN_ADJUST_PRIVILEGES_QUERY: u32 = 0x28;
-	const SE_PRIVILEGE_ENABLED: u32 = 2;
 	/// The same notice is not repeated within this many milliseconds (ExitWindowsEx's own message and the one the page asked for).
 	const QUIET_MS: u32 = 10_000;
 
-	#[repr(C)]
-	struct TokenPrivileges {
-		count: u32,
-		luid_low: u32,
-		luid_high: i32,
-		attributes: u32,
-	}
-
 	type WndProc = unsafe extern "system" fn(*mut c_void, u32, usize, isize) -> isize;
-	type OpenProcessToken = unsafe extern "system" fn(*mut c_void, u32, *mut *mut c_void) -> i32;
-	type LookupPrivilegeValueA = unsafe extern "system" fn(*const u8, *const u8, *mut u64) -> i32;
-	type AdjustTokenPrivileges =
-		unsafe extern "system" fn(*mut c_void, i32, *const TokenPrivileges, u32, *mut c_void, *mut u32) -> i32;
 
 	#[link(name = "kernel32", kind = "raw-dylib", import_name_type = "undecorated")]
 	extern "system" {
-		fn FreeLibrary(module: *mut c_void) -> i32;
-		fn GetCurrentProcess() -> *mut c_void;
 		fn GetLastError() -> u32;
-		fn GetProcAddress(module: *mut c_void, name: *const u8) -> *const c_void;
 		fn GetVersion() -> u32;
-		fn LoadLibraryA(name: *const u8) -> *mut c_void;
 	}
 
 	#[link(name = "user32", kind = "raw-dylib", import_name_type = "undecorated")]
@@ -477,37 +534,6 @@ mod chan {
 		log(LOG_INFO, b"the PC is ending the session");
 	}
 
-	/// Turns on `SeShutdownPrivilege` for the process, where ADVAPI32 has the calls (NT and ReactOS; Windows 9x has no privileges).
-	unsafe fn enable_privilege() {
-		let advapi = LoadLibraryA(b"advapi32.dll\0".as_ptr());
-		if advapi.is_null() {
-			return;
-		}
-		let open = GetProcAddress(advapi, b"OpenProcessToken\0".as_ptr());
-		let lookup = GetProcAddress(advapi, b"LookupPrivilegeValueA\0".as_ptr());
-		let adjust = GetProcAddress(advapi, b"AdjustTokenPrivileges\0".as_ptr());
-		if !open.is_null() && !lookup.is_null() && !adjust.is_null() {
-			let open = core::mem::transmute::<*const c_void, OpenProcessToken>(open);
-			let lookup = core::mem::transmute::<*const c_void, LookupPrivilegeValueA>(lookup);
-			let adjust = core::mem::transmute::<*const c_void, AdjustTokenPrivileges>(adjust);
-			let mut token: *mut c_void = core::ptr::null_mut();
-			let mut luid = 0u64;
-			if open(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES_QUERY, &mut token) != 0 {
-				if lookup(core::ptr::null(), b"SeShutdownPrivilege\0".as_ptr(), &mut luid) != 0 {
-					let privileges = TokenPrivileges {
-						count: 1,
-						luid_low: luid as u32,
-						luid_high: (luid >> 32) as i32,
-						attributes: SE_PRIVILEGE_ENABLED,
-					};
-					adjust(token, 0, &privileges, 0, core::ptr::null_mut(), core::ptr::null_mut());
-				}
-				// The token handle stays open until the process ends: closing it needs one more import, and the module is loaded once.
-			}
-		}
-		FreeLibrary(advapi);
-	}
-
 	pub unsafe fn message(body: &[u8]) -> u32 {
 		let Ok(parsed) = Body::parse(body) else {
 			return Status::Corrupt.raw();
@@ -517,7 +543,7 @@ mod chan {
 			b"restart" => EWX_REBOOT,
 			_ => return Status::Unsupported.raw(),
 		};
-		enable_privilege();
+		super::privilege::enable(b"SeShutdownPrivilege\0");
 		if ExitWindowsEx(flags, 0) == 0 {
 			let mut line_buf = [0u8; 56];
 			let mut line = Text::new(&mut line_buf);
@@ -605,6 +631,108 @@ mod chan {
 		if !GREETED && LEVEL >= 2 && line(2, b"HLLOG: the guest's log is on") == Status::Ok.raw() {
 			GREETED = true;
 		}
+	}
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// time
+// ---------------------------------------------------------------------------------------------------------------------------
+
+#[cfg(feature = "time")]
+mod chan {
+	use super::*;
+	use host_link_guest::time::{zone_bias, zone_name};
+
+	pub const NAME: &[u8] = b"time";
+
+	/// `TIME_ZONE_INFORMATION`: a fixed bias, with no daylight rule (the page sends the offset in force, and sends it again when it changes).
+	#[repr(C)]
+	struct TimeZoneInformation {
+		bias: i32,
+		standard_name: [u16; 32],
+		standard_date: [u16; 8],
+		standard_bias: i32,
+		daylight_name: [u16; 32],
+		daylight_date: [u16; 8],
+		daylight_bias: i32,
+	}
+
+	#[link(name = "kernel32", kind = "raw-dylib", import_name_type = "undecorated")]
+	extern "system" {
+		fn GetLastError() -> u32;
+		fn SetTimeZoneInformation(zone: *const TimeZoneInformation) -> i32;
+	}
+
+	/// The bias the last call set (minutes), and whether one has: a line goes to the log when it changes, not each time the page repeats itself.
+	static mut LAST_BIAS: i32 = 0;
+	static mut HAVE_LAST: bool = false;
+	/// Whether `SeTimeZonePrivilege` has been asked for: once is enough, and each ask leaves a token handle open.
+	static mut PRIVILEGED: bool = false;
+
+	pub unsafe fn features() -> &'static [u8] {
+		b"time-zone"
+	}
+
+	pub unsafe fn on_start() -> u32 {
+		HAVE_LAST = false;
+		PRIVILEGED = false;
+		Status::Ok.raw()
+	}
+
+	pub unsafe fn on_stop() {}
+
+	/// Appends `n` with its sign.
+	fn signed(text: &mut Text<'_>, n: i32) {
+		if n < 0 {
+			text.byte(b'-');
+		}
+		text.number(n.unsigned_abs(), 1);
+	}
+
+	pub unsafe fn message(body: &[u8]) -> u32 {
+		let Ok(parsed) = Body::parse(body) else {
+			return Status::Corrupt.raw();
+		};
+		if parsed.op() != b"set" {
+			return Status::Unsupported.raw();
+		}
+		let Some(bias) = zone_bias(parsed.get(b"local").unwrap_or(&[]), parsed.get(b"utc").unwrap_or(&[])) else {
+			return Status::Corrupt.raw();
+		};
+		let name = zone_name(parsed.get(b"zone"));
+		let zone = TimeZoneInformation {
+			bias,
+			standard_name: name,
+			standard_date: [0; 8],
+			standard_bias: 0,
+			daylight_name: name,
+			daylight_date: [0; 8],
+			daylight_bias: 0,
+		};
+		if !PRIVILEGED {
+			PRIVILEGED = true;
+			super::privilege::enable(b"SeTimeZonePrivilege\0");
+		}
+		// Every call, even for a bias the guest already has: the system re-reads the RTC each time, which keeps the guest's clock on the host's.
+		if SetTimeZoneInformation(&zone) == 0 {
+			let mut line_buf = [0u8; 56];
+			let mut line = Text::new(&mut line_buf);
+			line.bytes(b"SetTimeZoneInformation failed, error ");
+			line.number(GetLastError(), 1);
+			log(LOG_WARN, line.done());
+			return Status::Refused.raw();
+		}
+		if !HAVE_LAST || LAST_BIAS != bias {
+			HAVE_LAST = true;
+			LAST_BIAS = bias;
+			let mut line_buf = [0u8; 56];
+			let mut line = Text::new(&mut line_buf);
+			line.bytes(b"time zone bias ");
+			signed(&mut line, bias);
+			line.bytes(b" minutes");
+			log(LOG_INFO, line.done());
+		}
+		Status::Ok.raw()
 	}
 }
 

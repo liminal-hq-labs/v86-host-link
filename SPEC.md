@@ -103,7 +103,7 @@ A receiver keeps the bytes of the open message for each channel. When the messag
 | `file` | `chunk` | both | `id` u32; data: at most 4,000 bytes, so the message is one packet |
 | `file` | `end` | both | `id` u32 |
 | `file` | `saved`, `failed` | g>p | `id` u32, and `path` or `reason` |
-| `time` | `set` | p>g | `local`: the visitor's wall time as `YYYY-MM-DDTHH:MM:SS.mmm`, `utc`: milliseconds since 1970 (up to 16 digits, not a u32), [`zone`: the IANA name, for the log only] |
+| `time` | `set` | p>g | `local`: the visitor's wall time as `YYYY-MM-DDTHH:MM:SS.mmm`, `utc`: milliseconds since 1970 (up to 16 digits, not a u32), [`zone`: the IANA name, for the guest's zone list and log only] |
 | `display` | `fit` | p>g | `w`, `h` u32: the stage's size in device pixels |
 | `display` | `modes` | g>p | `list`: the modes `EnumDisplaySettingsA` lists, `WxHxBPP` joined by commas |
 | `display` | `changed` | g>p | `w`, `h`, `bpp` u32 |
@@ -162,7 +162,7 @@ The features and the channel versions that exist:
 | Token | Meaning |
 |---|---|
 | `clip-html`, `clip-png` | The clipboard formats `html` and `png` (planned: see [Planned](#planned)); listed only by a side that will carry them |
-| `time-zone` | The guest sets the zone from `time set` (`SetTimeZoneInformation`), not the clock |
+| `time-zone` | The guest takes the zone's bias from `time set` (`local` minus `utc`) and sets it with `SetTimeZoneInformation`, which makes the guest read the machine's clock again; it does not set the clock. See [Time](#time) |
 | `audio-set` | `audio set` (the page's volume request) is understood |
 | `audio-play` | `audio play` is understood |
 | `power-shutdown` | `power shutdown` and `power restart` are understood |
@@ -178,10 +178,21 @@ The `hello` exchange says who is on the line and starts a session. It is always 
 
 - **The helper** sends `hello` when it opens the port. It answers every `hello` it receives with its own, which also tells the page that it is running after a restore. Until a page has said hello it sends its own again after 1 s and then every second, at most five times: the guest's serial driver can lose the page's first answer (see [Before the helper is up](#before-the-helper-is-up)), and a new transmission raises a new interrupt that reads what is waiting. The page treats each as it treats any `hello` below.
 - **The page** sends `hello` when it attaches to a machine (a cold boot, or a restored state) and, until it hears one back, again every **5 s** at most. It answers a `hello` it did not ask for (the helper started after the page) with its own, once; a `hello` that arrives while its own is unanswered is the answer and is not answered, so two sides cannot ping-pong.
-- A `hello` clears the receiver's reassembly state and, on the page, the credit account (see [Credits](#credits)); bytes the page queued before the save are gone with v86's input array, which a `hello` resets. The page sends its `time set` after every `hello` exchange.
+- A `hello` clears the receiver's reassembly state and, on the page, the credit account (see [Credits](#credits)); bytes the page queued before the save are gone with v86's input array, which a `hello` resets. The page sends its `time set` after every `hello` exchange, and again every 15 minutes while the link is up (see [Time](#time)).
 - The helper must work with the defaults if the page's `hello` never reaches it.
 - **The page does not speak first on a cold boot.** See [Before the helper is up](#before-the-helper-is-up): a byte the page sends while the guest's serial driver is still starting can leave the guest deaf for good.
 - A `hello` is outside the credit account: the page does not know the window until the helper has told it.
+
+## Time
+
+A restored machine's clock starts at the moment its state was saved, and the guest's system time only reads the machine's clock at boot, so a visitor would see a time hours or days old. `time set` puts it right in two steps, which a page does together:
+
+- **The page sets the machine's clock to the visitor's wall time.** v86 reads its real-time clock's fields as UTC, but ReactOS and Windows 9x take the clock for local time and show it as it is, so the page moves v86's clock by the browser's offset (the page library's `setRtcToLocal`, which writes the clock's counter; v86 has no option for it). A page that cannot, because the emulator is another one, still sends `time set`, and the guest then shows UTC.
+- **The page sends `time set`, and the guest sets its zone.** `local` is the visitor's wall time, `utc` the same instant, and their difference is the visitor's offset from UTC at that moment, daylight saving included, so the guest needs no zone database. The helper's module (`time`, feature `time-zone`) calls `SetTimeZoneInformation` with that bias and no daylight rule, named after `zone` when it is there. On ReactOS this makes the kernel read the machine's clock again and take it as local time, so the guest's clock jumps to the visitor's time and its UTC is right. `SetLocalTime` is not used: in v86 it returns success and the clock does not move.
+
+The page repeats both every 15 minutes while the link is up (the guest's clock drifts and a zone can change its offset on a daylight saving date), and after every `hello` exchange. Each `time set` makes the guest read the clock again, so the repeat also puts a drifted guest right. A `local` or `utc` the module cannot read is answered `ctl error code=malformed`, and a bias the system will not take `refused`.
+
+ReactOS 0.4.16 does not read the `RealTimeIsUniversal` registry value (its configuration table lists the value and ignores it), so there is no way to tell it that the clock is UTC; the clock is moved instead.
 
 ## Credits
 
@@ -279,7 +290,7 @@ v86's serial line is lossless, so an error means a bug or a second writer on the
 
 ## The page's package
 
-`page/` has the same parser, encoders, reassembly and `Credit` in TypeScript (`frame.ts`, `message.ts`, `flow.ts`), and `link.ts`, which adds `hello` and its retry, the per-channel send queues in priority order, the error replies and the statistics. `caps.ts` has `parseCaps`, `formatCaps`, `hasChannel`, `channelVersion`, `hasFeature` and `negotiate`; the link's `hello` lists the `caps` option (default `clip,file,time,display`), `setCaps` changes it and sends a new `hello`, and `stats()` shows the peer's tokens parsed (`peer.parsed`) and its `mods`. `attach(emulator)` joins a `Link` to v86's COM1. The clipboard (`src/clip/`: the state machine, RTF, DIB and the browser's clipboard) is in it too; files, time and display are not yet; the kit's channels are the glue's to use through `send` and the `message` event. `audio.ts` has the `audio` channel's shapes and nothing else: `setFields`, `playFields`, `hostFields` and `statsFields` write the page's four messages, `parseDevices`, `parseMixer` and `parsePlayed` read the guest's three; it knows no sound card and no taper.
+`page/` has the same parser, encoders, reassembly and `Credit` in TypeScript (`frame.ts`, `message.ts`, `flow.ts`), and `link.ts`, which adds `hello` and its retry, the per-channel send queues in priority order, the error replies and the statistics. `caps.ts` has `parseCaps`, `formatCaps`, `hasChannel`, `channelVersion`, `hasFeature` and `negotiate`; the link's `hello` lists the `caps` option (default `clip,file,time,display`), `setCaps` changes it and sends a new `hello`, and `stats()` shows the peer's tokens parsed (`peer.parsed`) and its `mods`. `attach(emulator)` joins a `Link` to v86's COM1. The clipboard (`src/clip/`: the state machine, RTF, DIB and the browser's clipboard) is in it too; the time message's fields and the clock move (`time.ts`) are; files and display are not yet; the kit's channels are the glue's to use through `send` and the `message` event. `audio.ts` has the `audio` channel's shapes and nothing else: `setFields`, `playFields`, `hostFields` and `statsFields` write the page's four messages, `parseDevices`, `parseMixer` and `parsePlayed` read the guest's three; it knows no sound card and no taper.
 
 ## The shared vectors
 

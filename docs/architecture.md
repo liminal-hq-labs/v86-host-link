@@ -9,9 +9,10 @@ The host link joins a web page running a [v86](https://github.com/copy/v86) mach
 │   rows, switches, badge, Insert the kit CD    │        │      │ WM_COPYDATA (the broker)          │
 │     │ card handle          │ link handle      │        │      ▼                                   │
 │     ▼                      ▼                  │        │ HOSTLINK.EXE  owns COM1: clip, file,     │
-│ v86-ac97 (elsewhere)   page/ (this repo)      │ COM1   │   time, display, caps, module loader     │
+│ v86-ac97 (elsewhere)   page/ (this repo)      │ COM1   │   display, caps, module loader           │
 │ stats, codec, mic      frames, credits, hello,│◄══════►│   ├─ HLAUDIO.DLL  mixer, devices, tone   │
-│                        caps, channels, clip   │ serial │   └─ HLSYS.DLL    power, sys, log        │
+│                        caps, channels, clip   │ serial │   ├─ HLSYS.DLL    power, sys, log        │
+│                                               │        │   └─ HLTIME.DLL   time zone              │
 │     ▼                      ▼                  │        │ hostlinkd (Linux): the same channels     │
 │ v86: PCI, DMA          v86: UART 16550        │        │ Host Link Kit CD: SETUP.EXE, install.sh  │
 └───────────────────────────────────────────────┘        └──────────────────────────────────────────┘
@@ -47,7 +48,7 @@ The host link joins a web page running a [v86](https://github.com/copy/v86) mach
 
 | Family | Helper | State |
 |---|---|---|
-| ReactOS 0.4.16, Windows 95 and later | `HOSTLINK.EXE` | Clipboard built and measured in Quill's demo (text, RTF, pictures); files, time and display planned |
+| ReactOS 0.4.16, Windows 95 and later | `HOSTLINK.EXE` | Clipboard built and measured in Quill's demo (text, RTF, pictures) and the time zone (`HLTIME.DLL`); files and display planned |
 | Linux under X11 | `hostlinkd` | Planned (Quill's WP-HLG-3) |
 | Terminal guests | None: OSC 52 through the page | Planned |
 | Windows 3.x | `HOSTLNK.EXE` | Later |
