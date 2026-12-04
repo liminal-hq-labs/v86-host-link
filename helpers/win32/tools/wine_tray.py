@@ -86,10 +86,10 @@ def scenario_alone(wine, evidence, shots):
 		lines = tool(wine, folder, "alone", ["tip", "sound"])
 		evidence.append("no helper:\n  " + "\n  ".join(lines))
 		record("the tip says it is waiting for the helper", "tip Host link: waiting for the helper" in lines, repr(lines[:3]))
-		record("/sound opens the Sound card window", "sound Sound Card" in lines, repr(lines[:4]))
+		record("/sound opens the status window on its Sound tab", "sound Host Link Status" in lines, repr(lines[:4]))
 		rows = [line for line in lines if line.startswith("row ")]
 		record("every row says the helper is not there (the card and the mixer come from the helper's audio module)", sum("Waiting for the helper" in row for row in rows) == 7, repr(rows))
-		record("the window has the Play and Close buttons", any("&Play a test sound" in row for row in rows) and any("&Close" in row for row in rows), repr(rows[-2:]))
+		record("the window has the Play and Close buttons", any("&Play a test sound" in row for row in rows) and any("&Close" in row for row in rows), repr(rows[-3:]))
 		if shots:
 			shot(wine, os.path.join(shots, "wine-no-helper.png"))
 		# A second copy hands over to the first and ends.

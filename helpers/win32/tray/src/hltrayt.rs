@@ -294,7 +294,7 @@ fn dump_window(class: &[u8], title: *const u8, tag: &[u8]) {
 		// GW_CHILD, then GW_HWNDNEXT.
 		let mut child = GetWindow(sound, 5);
 		let mut row = 0u8;
-		while !child.is_null() && row < 40 {
+		while !child.is_null() && row < 90 {
 			let n = GetWindowTextA(child, text.as_mut_ptr(), 160).max(0) as usize;
 			let mut id = [
 				b'0' + (row / 10),

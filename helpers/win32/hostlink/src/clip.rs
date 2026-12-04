@@ -10,7 +10,7 @@ use core::mem::transmute;
 use core::ptr::null_mut;
 use core::sync::atomic::{AtomicU32, Ordering};
 
-use host_link_guest::text::{cp1252_to_utf8, utf16le_to_utf8, utf8_to_utf16le};
+use host_link_guest::text::{cp1252_to_utf8, utf16le_to_utf8, utf8_to_cp1252, utf8_to_utf16le};
 use host_link_guest::{Clipboard, Format};
 
 use crate::sys::*;
@@ -23,8 +23,9 @@ pub struct Win32Clip {
 	/// The registered number of `Rich Text Format`, looked up at start (never assumed).
 	pub rtf: u32,
 	sequence_fn: Option<unsafe extern "system" fn() -> u32>,
-	/// Memory waiting for `commit`: text, rich text and picture.
-	staged: [Handle; 3],
+	/// Memory waiting for `commit`: text, rich text, picture, and the text again as `CF_TEXT` (a program that asks for only that format, as
+	/// Quill does, does not depend on the system making it from `CF_UNICODETEXT`).
+	staged: [Handle; 4],
 }
 
 impl Win32Clip {
@@ -43,20 +44,20 @@ impl Win32Clip {
 				hwnd,
 				rtf,
 				sequence_fn,
-				staged: [null_mut(); 3],
+				staged: [null_mut(); 4],
 			}
 		}
 	}
 
-	/// The clipboard may be held for a moment by another program: try for about 100 ms.
+	/// The clipboard may be held for a moment by another program (a viewer reading it, a program that is slow to close it): try for about a second.
 	fn open(&self) -> bool {
-		for _ in 0..20 {
+		for _ in 0..100 {
 			// SAFETY: plain calls.
 			unsafe {
 				if OpenClipboard(self.hwnd) != 0 {
 					return true;
 				}
-				Sleep(5);
+				Sleep(10);
 			}
 		}
 		false
@@ -123,6 +124,37 @@ impl Win32Clip {
 		}
 	}
 
+	/// Stages the text as `CF_TEXT` too. A failure leaves only the Unicode block, which is still a complete text clipboard.
+	fn stage_ansi(&mut self, data: &[u8]) {
+		let Some(size) = utf8_to_cp1252(data, None, true) else {
+			return;
+		};
+		// SAFETY: as in `stage`: a block this struct owns until `commit` hands it over.
+		unsafe {
+			let handle = GlobalAlloc(GMEM_MOVEABLE | GMEM_DDESHARE, size.max(1));
+			if handle.is_null() {
+				return;
+			}
+			let pointer = GlobalLock(handle);
+			if pointer.is_null() {
+				GlobalFree(handle);
+				return;
+			}
+			let filled = utf8_to_cp1252(data, Some(core::slice::from_raw_parts_mut(pointer, size)), true).is_some();
+			GlobalUnlock(handle);
+			if !filled {
+				GlobalFree(handle);
+				return;
+			}
+			if let Some(old) = self.staged.get_mut(ANSI_SLOT) {
+				if !old.is_null() {
+					GlobalFree(*old);
+				}
+				*old = handle;
+			}
+		}
+	}
+
 	fn slot(format: Format) -> usize {
 		match format {
 			Format::Text => 0,
@@ -131,6 +163,9 @@ impl Win32Clip {
 		}
 	}
 }
+
+/// The staged block of the text as `CF_TEXT`.
+const ANSI_SLOT: usize = 3;
 
 /// The bytes of a text block up to its first NUL.
 fn until_nul(bytes: &[u8]) -> &[u8] {
@@ -218,6 +253,9 @@ impl Clipboard for Win32Clip {
 				*old = handle;
 			}
 		}
+		if format == Format::Text {
+			self.stage_ansi(data);
+		}
 		true
 	}
 
@@ -238,6 +276,15 @@ impl Clipboard for Win32Clip {
 					GlobalFree(handle);
 				}
 				if let Some(held) = self.staged.get_mut(slot) {
+					*held = null_mut();
+				}
+			}
+			let ansi = self.staged.get(ANSI_SLOT).copied().unwrap_or(null_mut());
+			if !ansi.is_null() {
+				if SetClipboardData(CF_TEXT, ansi).is_null() {
+					GlobalFree(ansi);
+				}
+				if let Some(held) = self.staged.get_mut(ANSI_SLOT) {
 					*held = null_mut();
 				}
 			}
