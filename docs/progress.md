@@ -8,6 +8,12 @@ Newest first. Each entry says what is done, where its evidence is (`~/Documents/
 - **Found.** The owner's saved desktop is restored with COM1's interrupt pending (`ints` 4100), so the guest hears nothing until the page clears it, and a receive interrupt can then be lost again; with the page clearing it and nudging the line (lower, then raise the IRQ) while bytes wait, the Sound tab fills in and a 103,500-byte paste arrives. That is the page's part (CI-8).
 - **Next.** Vendor the new builds into Quill.
 
+## 2026-12-03 — The setup's window and side image
+
+- **Done.** The kit setup opens a 500 by 380 client area (506 by 412 under Wine, 506 by 405 on ReactOS) instead of 520 by 534, and the teal bar is a side image: `kit/art/side.svg` (the page and the machine's desktop as two GNOME-style windows joined by a glowing link, Afterglow dusk palette, the name set in it), rendered by `kit/art/render-side.sh` to a 164 by 328 8-bit bitmap that `kit/build-disc.sh` puts in the theme (KIT-21). The runtime change is Liminal Installer's (D130), and `kit/win32/liminst.rev` points at its merge commit. Evidence: `~/Documents/Liminal HQ/v86-host-link/Guest polish/installer/` (Wine before and after, ReactOS before and after).
+- **Not verified.** Real Windows 95 to Me, a display of 256 colours or fewer, and `harness/check-kit-setup.ts` (its wizard crop was resized without a run).
+- **Next.** Vendor the new kit disc into Quill.
+
 ## 2026-11-28 — Tray icons without a tile
 
 - **Done.** The four tray icons are free-form glyphs on a transparent background (WIN-34): no tile and no rim, a one-pixel near-black outline on the plug itself so it reads on a dark and a light taskbar, the same Patch cable palette and state colours. `hltray.svg` is still the master; `make tray-icons` checks the packed icons against it. `HLTRAY.EXE` is 15,872 bytes of 16 KiB. `check-tray.ts` finds the glyph's own pixels in the guest's taskbar, and the connected plug is told from the microphone's by the red dot. Evidence: `Icon makeover/tray-no-tile/` (a contact sheet on three grounds, and the icon in a ReactOS taskbar).

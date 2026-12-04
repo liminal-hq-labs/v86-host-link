@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks the built disc (run kit/build-disc.sh first): the project's pack holds the helper, the ISO and the floppy hold the same files, AUTORUN.INF is CRLF and
-# names the setup and the icon, the sizes are under a floppy, and the icon has both sizes.
+# names the setup and the icon, the sizes are under a floppy, the icon has both sizes, and the setup's side image is the 164 by 328 8-bit bitmap.
 #
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
@@ -17,6 +17,15 @@ liminst="$(bash "$here/tools/fetch-liminst.sh" | sed -n 's/^liminst: *\([^ ]*\) 
 "$liminst" check -C "$here/win32" >/dev/null || fail "the setup project does not check"
 "$liminst" lpk list "$dist/stage/WIN32/SETUP.LPK" | grep -q 'HOSTLINK.EXE' || fail "SETUP.LPK does not hold HOSTLINK.EXE"
 "$liminst" lpk list "$dist/stage/WIN32/SETUP.LPK" | grep -q 'HLTRAY.EXE' || fail "SETUP.LPK does not hold HLTRAY.EXE (the tray component)"
+
+python3 -I - "$here/win32/installer/themes/hostlink-classic/side.bmp" <<'PY' || fail "the setup's side image is not the 164 by 328, 8-bit, uncompressed bitmap the wizard draws"
+import struct, sys
+data = open(sys.argv[1], "rb").read()
+assert data[:2] == b"BM", "not a bitmap"
+size, width, height, planes, depth, compression = struct.unpack_from("<IiiHHI", data, 14)
+assert (size, width, height, planes, depth, compression) == (40, 164, 328, 1, 8, 0), (size, width, height, planes, depth, compression)
+assert len(data) < 64 * 1024, len(data)
+PY
 
 iso="$dist/hostlink-kit.iso"
 [ "$(wc -c <"$iso")" -lt "$limit" ] || fail "the ISO is not under $limit bytes"

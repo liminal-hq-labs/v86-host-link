@@ -15,7 +15,8 @@ const here = path.dirname(new URL(import.meta.url).pathname);
 const disc = path.resolve(process.env.DISC || path.join(here, "../kit/dist/hostlink-kit.iso"));
 const { base, outDir, sleep, record, page, requests, problems, shot, press, type, run, stats, until, settle, restoreDesktop, finish, context } = await openGuest({ name: "kit", defaultPort: 8186 });
 
-const wizard = { x: 200, y: 62, width: 430, height: 435 };
+// The wizard's window is 506 by 412 pixels (a 500 by 380 client area) in the middle of the guest's 1024 by 768 screen, shown at 0.83 in the page.
+const wizard = { x: 206, y: 88, width: 440, height: 366 };
 const installed = '"C:\\Program Files\\Liminal Host Link Kit\\HOSTLINK.EXE"';
 
 const samples = () =>
