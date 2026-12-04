@@ -822,6 +822,139 @@ fn a_one_mebibyte_set_arrives_whole() {
 }
 
 #[test]
+fn credits_for_a_burst_of_packets_are_never_lost() {
+	// The shell may read several packets before it writes once: every byte taken must still be credited, or the page waits for ever.
+	let mut rig = Rig::new();
+	joined(&mut rig, |helper, clip, port, page| {
+		let big: Vec<u8> = (0..200_000usize).map(|n| b'a' + (n % 26) as u8).collect();
+		let set = page.message(
+			Channel::Clip,
+			"set",
+			&[("seq", "9"), ("formats", "text")],
+			&[],
+		);
+		let part = page.message(
+			Channel::Clip,
+			"part",
+			&[("seq", "9"), ("fmt", "text")],
+			&big,
+		);
+		let total = set.len() + part.len();
+		helper.on_bytes(&set, clip, 3000);
+		for chunk in part.chunks(4142) {
+			helper.on_bytes(chunk, clip, 3001);
+		}
+		drain(helper, clip, port);
+		let credited: u32 = port
+			.messages()
+			.iter()
+			.filter(|m| m.op == "credit")
+			.map(|m| m.get("n").unwrap().parse::<u32>().unwrap())
+			.sum();
+		assert_eq!(credited as usize, total);
+		assert_eq!(helper.counters().lost, 0);
+		assert_eq!(clip.text.as_deref(), Some(&big[..]));
+	});
+}
+
+#[test]
+fn a_set_of_any_size_is_written_and_acknowledged() {
+	for size in [1usize, 1_000, 4_000, 4_001, 100_000] {
+		let mut rig = Rig::new();
+		joined(&mut rig, |helper, clip, port, page| {
+			let text: Vec<u8> = (0..size).map(|n| b'a' + (n % 26) as u8).collect();
+			let set = page.message(
+				Channel::Clip,
+				"set",
+				&[("seq", "5"), ("formats", "text")],
+				&[],
+			);
+			let part = page.message(
+				Channel::Clip,
+				"part",
+				&[("seq", "5"), ("fmt", "text")],
+				&text,
+			);
+			helper.on_bytes(&set, clip, 3000);
+			for chunk in part.chunks(4142) {
+				helper.on_bytes(chunk, clip, 3001);
+				drain(helper, clip, port);
+			}
+			assert_eq!(clip.text.as_deref(), Some(&text[..]), "size {size}");
+			let oks = port.messages().iter().filter(|m| m.op == "ok").count();
+			assert_eq!(oks, 1, "size {size}");
+		});
+	}
+}
+
+#[test]
+fn a_tool_hears_how_the_clipboard_stands_and_can_send_it_again() {
+	let mut rig = Rig::new();
+	joined(&mut rig, |helper, clip, port, page| {
+		let status = |helper: &mut Helper<'_>| {
+			helper.broker_request(7, &encoded("status", &[], &[]), |_| true);
+			tasks(helper)
+				.into_iter()
+				.find(|(task, _)| task.kind == TaskKind::Window)
+				.map(|(_, bytes)| body_of(&bytes))
+				.unwrap()
+		};
+		let before = status(helper);
+		assert_eq!(
+			(before.op.as_str(), before.get("clip")),
+			("status", Some("on"))
+		);
+		assert_eq!(before.get("offers"), Some("0"));
+		assert_eq!(before.get("offer_ago"), None);
+		clip.copy(Some("Zoë"), None, None);
+		settle(helper, clip, 2000);
+		drain(helper, clip, port);
+		port.messages();
+		helper.tick(clip, 5500);
+		let after = status(helper);
+		assert_eq!(after.get("offers"), Some("1"));
+		assert_eq!(after.get("offer_ago"), Some("3"));
+		assert_eq!(after.get("offer_text"), Some("4"));
+		// The same clipboard is offered again when a tool asks, and the helper's own write counts too.
+		helper.broker_request(7, &encoded("clipsend", &[], &[]), |_| true);
+		tasks(helper);
+		helper.tick(clip, 6000);
+		drain(helper, clip, port);
+		let again: Vec<_> = port
+			.messages()
+			.into_iter()
+			.filter(|m| m.op == "offer")
+			.collect();
+		assert_eq!(again.len(), 1);
+		assert_eq!(status(helper).get("offers"), Some("2"));
+		// A page that has switched the clipboard off gets a refusal, and the status says so.
+		let hello = page.message(
+			Channel::Ctl,
+			"hello",
+			&[
+				("proto", "1"),
+				("role", "page"),
+				("app", "host-link/0.1.0"),
+				("caps", "time"),
+			],
+			&[],
+		);
+		helper.on_bytes(&hello, clip, 7000);
+		assert_eq!(status(helper).get("clip"), Some("off"));
+		helper.broker_request(7, &encoded("clipsend", &[], &[]), |_| true);
+		let refused = tasks(helper)
+			.into_iter()
+			.map(|(_, bytes)| body_of(&bytes))
+			.next_back()
+			.unwrap();
+		assert_eq!(
+			(refused.op.as_str(), refused.get("code")),
+			("error", Some("refused"))
+		);
+	});
+}
+
+#[test]
 fn a_new_hello_mid_transfer_drops_the_old_work_and_the_helper_carries_on() {
 	let mut rig = Rig::new();
 	joined(&mut rig, |helper, clip, port, page| {
@@ -879,9 +1012,9 @@ fn a_new_hello_mid_transfer_drops_the_old_work_and_the_helper_carries_on() {
 }
 
 #[test]
-fn a_set_whose_parts_stop_coming_is_dropped() {
+fn a_set_whose_parts_stop_coming_is_dropped_and_the_page_is_told() {
 	let mut rig = Rig::new();
-	joined(&mut rig, |helper, clip, _, page| {
+	joined(&mut rig, |helper, clip, port, page| {
 		let set = page.message(
 			Channel::Clip,
 			"set",
@@ -896,12 +1029,94 @@ fn a_set_whose_parts_stop_coming_is_dropped() {
 		);
 		helper.on_bytes(&set, clip, 3000);
 		helper.on_bytes(&part, clip, 3001);
-		assert_eq!(helper.next_due(3002), Some(SET_TIMEOUT_MS - 1));
+		// An empty credit is due every KEEPALIVE_MS while the parts are awaited.
+		assert!(helper.next_due(3002).is_some_and(|due| due <= KEEPALIVE_MS));
 		helper.tick(clip, 3001 + SET_TIMEOUT_MS - 1);
 		assert_eq!(clip.staged.len(), 1);
 		helper.tick(clip, 3001 + SET_TIMEOUT_MS);
 		assert!(clip.staged.is_empty());
 		assert_eq!(helper.next_due(20_000), None);
+		drain(helper, clip, port);
+		let told: Vec<_> = port
+			.messages()
+			.into_iter()
+			.filter(|m| m.op == "refused")
+			.collect();
+		assert_eq!(told.len(), 1);
+		assert_eq!(told[0].get("reason"), Some("timeout"));
+		assert_eq!(told[0].get("seq"), Some("8"));
+	});
+}
+
+#[test]
+fn an_empty_credit_goes_out_while_a_set_is_awaited() {
+	let mut rig = Rig::new();
+	joined(&mut rig, |helper, clip, port, page| {
+		let set = page.message(
+			Channel::Clip,
+			"set",
+			&[("seq", "2"), ("formats", "text")],
+			&[],
+		);
+		helper.on_bytes(&set, clip, 3000);
+		drain(helper, clip, port);
+		port.messages();
+		for step in 1..=4u32 {
+			helper.tick(clip, 3000 + step * KEEPALIVE_MS);
+		}
+		drain(helper, clip, port);
+		let credits: Vec<_> = port
+			.messages()
+			.into_iter()
+			.filter(|m| m.op == "credit")
+			.collect();
+		assert_eq!(credits.len(), 4);
+		assert!(credits.iter().all(|m| m.get("n") == Some("0")));
+		// Nothing goes out when no set is awaited.
+		helper.on_bytes(
+			&page.message(
+				Channel::Clip,
+				"part",
+				&[("seq", "2"), ("fmt", "text")],
+				b"x",
+			),
+			clip,
+			6000,
+		);
+		drain(helper, clip, port);
+		port.messages();
+		helper.tick(clip, 9000);
+		drain(helper, clip, port);
+		assert!(port
+			.messages()
+			.iter()
+			.all(|m| m.op != "credit" || m.get("n") != Some("0")));
+	});
+}
+
+#[test]
+fn a_frame_given_up_still_credits_its_bytes() {
+	let mut rig = Rig::new();
+	joined(&mut rig, |helper, clip, port, page| {
+		let frame = page.message(
+			Channel::Clip,
+			"part",
+			&[("seq", "1"), ("fmt", "text")],
+			&vec![b'z'; 3000],
+		);
+		helper.on_bytes(&frame[..1000], clip, 5000);
+		helper.tick(clip, 5000 + PARTIAL_MS);
+		drain(helper, clip, port);
+		let messages = port.messages();
+		let credited: u32 = messages
+			.iter()
+			.filter(|m| m.op == "credit")
+			.map(|m| m.get("n").unwrap().parse::<u32>().unwrap())
+			.sum();
+		assert_eq!(credited, 1000);
+		assert!(messages
+			.iter()
+			.any(|m| m.op == "error" && m.get("code") == Some("malformed")));
 	});
 }
 

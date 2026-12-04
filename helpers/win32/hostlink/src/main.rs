@@ -32,6 +32,9 @@ const CLASS: &[u8] = b"LHQHostLink\0";
 /// The largest message the helper takes: 4 MiB (a picture's limit) and a header.
 const CLIP_LANE: usize = 4 * 1024 * 1024 + 4096;
 
+/// How often the clipboard's sequence number is read, whatever the viewer chain says.
+const CLIP_POLL_MS: u32 = 250;
+
 /// The next window in the viewer chain, kept for the window procedure (which must pass every message on at once).
 static NEXT_VIEWER: AtomicUsize = AtomicUsize::new(0);
 /// A clipboard change arrived; the loop takes it and tells the helper.
@@ -251,6 +254,10 @@ fn run() -> u32 {
 
 		let mut msg: Msg = core::mem::zeroed();
 		let mut quit = false;
+		// The viewer chain only reaches a window while every viewer ahead of it passes the message on; the clipboard's own sequence number is read
+		// as well, four times a second, so a copy is never missed because another program broke the chain.
+		let mut seen = clipboard.sequence();
+		let mut polled = GetTickCount();
 		while !quit {
 			while PeekMessageA(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 {
 				if msg.message == WM_QUIT {
@@ -293,6 +300,14 @@ fn run() -> u32 {
 					}
 				}
 			}
+			if now.wrapping_sub(polled) >= CLIP_POLL_MS {
+				polled = now;
+				let current = clipboard.sequence();
+				if current != seen {
+					seen = current;
+					CHANGED.store(true, Ordering::Relaxed);
+				}
+			}
 			if CHANGED.swap(false, Ordering::Relaxed) {
 				helper().on_clipboard_change(now);
 			}
@@ -309,7 +324,7 @@ fn run() -> u32 {
 			let wait = if helper().busy() {
 				0
 			} else {
-				let due = helper().next_due(GetTickCount()).unwrap_or(1_000).min(1_000);
+				let due = helper().next_due(GetTickCount()).unwrap_or(CLIP_POLL_MS).min(CLIP_POLL_MS);
 				if spin {
 					due.min(20)
 				} else {

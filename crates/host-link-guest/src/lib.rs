@@ -57,6 +57,8 @@ pub const DEBOUNCE_MS: u32 = 30;
 pub const SET_TIMEOUT_MS: u32 = 15_000;
 /// A half-read frame with nothing more coming is given up after this long (the page restarted mid-packet).
 pub const PARTIAL_MS: u32 = 1_500;
+/// While a `set` is being received the helper sends an empty `credit` this often: a write makes the serial driver look at what it has not read.
+pub const KEEPALIVE_MS: u32 = 500;
 /// Until a page has said hello, the helper says it again after this long, at most `HELLO_RETRIES` times. The page's first answer can be lost in
 /// the guest's serial driver (a receive interrupt that arrives with the transmit-empty one the helper's own write raised, SPEC.md "Before the
 /// helper is up"); a fresh transmission raises a fresh interrupt, which reads what is waiting.
@@ -215,6 +217,19 @@ struct State {
 	last_seq: u32,
 	/// The clipboard's sequence after the helper's own `set`: a change to it is the helper's own and goes nowhere.
 	own_seq: Option<u32>,
+	/// Bytes taken off the port whose credit did not fit the small-message queue (a burst of packets read before one write): sent as one credit
+	/// at the next `pump`, so the page's window never closes for good.
+	credit_owed: u32,
+	/// When the next empty `credit` is due while a `set` is in progress.
+	keepalive_at: u32,
+	/// The time of the last call that carried one (the broker's answers say how long ago the clipboard last moved).
+	now: u32,
+	/// The last offer made and the last `set` written: when, and how many bytes of text each held.
+	last_offer: Option<(u32, u32)>,
+	last_set: Option<(u32, u32)>,
+	set_text: u32,
+	/// A tool asked for the clipboard to be offered again, whatever it holds and whether it changed.
+	resend: bool,
 	debounce: Option<u32>,
 	set: Option<SetState>,
 	last_rx: u32,
@@ -324,6 +339,13 @@ impl<'a> Helper<'a> {
 				mods: CapsBuf::new(),
 				last_seq: 0,
 				own_seq: None,
+				credit_owed: 0,
+				keepalive_at: 0,
+				now: 0,
+				last_offer: None,
+				last_set: None,
+				set_text: 0,
+				resend: false,
 				debounce: None,
 				set: None,
 				last_rx: 0,
@@ -526,6 +548,7 @@ impl<'a> Helper<'a> {
 	/// Whether something is waiting to be written: the caller should `pump` before it waits again.
 	pub fn busy(&self) -> bool {
 		self.st.urgent_len > 0
+			|| self.st.credit_owed > 0
 			|| self.st.sending.is_some()
 			|| self.st.jobs.iter().any(Option::is_some)
 	}
@@ -549,6 +572,7 @@ impl<'a> Helper<'a> {
 		}
 		if let Some(set) = &self.st.set {
 			consider(set.since.wrapping_add(SET_TIMEOUT_MS));
+			consider(self.st.keepalive_at);
 		}
 		if self.st.taken > 0 {
 			consider(self.st.last_rx.wrapping_add(PARTIAL_MS));
@@ -576,6 +600,7 @@ impl<'a> Helper<'a> {
 			parser, mux, st, ..
 		} = self;
 		st.last_rx = now;
+		st.now = now;
 		st.taken = st.taken.saturating_add(bytes.len() as u32);
 		parser.feed(bytes, |event| st.event(mux, clip, event, now));
 		if st.reset_mux {
@@ -594,6 +619,11 @@ impl<'a> Helper<'a> {
 	/// Timed work: a settled clipboard change becomes an offer, a stale `set` is dropped, a half-read frame is given up.
 	pub fn tick<C: Clipboard>(&mut self, clip: &mut C, now: u32) {
 		let Helper { parser, st, .. } = self;
+		st.now = now;
+		if st.resend {
+			st.resend = false;
+			st.settle(clip, true);
+		}
 		if !st.session && st.hello_retries < HELLO_RETRIES {
 			match st.hello_at {
 				None => st.hello_at = Some(now),
@@ -608,18 +638,28 @@ impl<'a> Helper<'a> {
 		if let Some(at) = st.debounce {
 			if (now.wrapping_sub(at) as i32) >= 0 {
 				st.debounce = None;
-				st.settle(clip);
+				st.settle(clip, false);
 			}
 		}
 		if let Some(set) = &st.set {
-			if now.wrapping_sub(set.since) >= SET_TIMEOUT_MS {
+			let (seq, since) = (set.seq, set.since);
+			if now.wrapping_sub(since) >= SET_TIMEOUT_MS {
 				st.set = None;
 				clip.discard();
+				// The page is waiting for an answer: it is told the parts stopped coming.
+				st.queue_clip(b"refused", seq, Some(b"timeout"));
+			} else if (now.wrapping_sub(st.keepalive_at) as i32) >= 0 {
+				st.keepalive_at = now.wrapping_add(KEEPALIVE_MS);
+				st.queue_credit_or_keepalive(0, true);
 			}
 		}
 		if st.taken > 0 && now.wrapping_sub(st.last_rx) >= PARTIAL_MS {
+			// What was taken off the port still left the page's window: it is credited, and the page hears the frame did not parse.
+			let n = st.taken;
 			st.taken = 0;
 			parser.reset();
+			st.queue_error(ErrorCode::Malformed, 0);
+			st.queue_credit(n);
 		}
 	}
 
@@ -629,6 +669,9 @@ impl<'a> Helper<'a> {
 		let Helper { tx, st, .. } = self;
 		if st.failed {
 			return false;
+		}
+		if st.credit_owed > 0 && st.urgent_len == 0 {
+			st.queue_credit(0);
 		}
 		if st.urgent_len > 0 {
 			let n = st.urgent_len;
@@ -793,17 +836,40 @@ impl State {
 	}
 
 	fn queue_credit(&mut self, n: u32) {
+		self.queue_credit_or_keepalive(n, false);
+	}
+
+	/// Queues the credit for `n` bytes (and any owed). `keepalive` sends it even when it is for no bytes.
+	fn queue_credit_or_keepalive(&mut self, n: u32, keepalive: bool) {
+		let total = self.credit_owed.saturating_add(n);
+		if total == 0 && !keepalive {
+			return;
+		}
 		let mut scratch = [0u8; 64];
 		let built = (|| {
 			let mut w = BodyWriter::new(&mut scratch, b"credit").ok()?;
-			w.put_u32(b"n", n).ok()?;
+			w.put_u32(b"n", total).ok()?;
 			w.finish(&[]).ok()
 		})();
-		if let Some(len) = built {
-			if let Some(body) = scratch.get(..len) {
-				self.queue_small(Channel::Ctl, body);
-				self.counters.credits += 1;
+		let used = self.urgent_len;
+		let queued = built.and_then(|len| scratch.get(..len)).and_then(|body| {
+			let id = self.next_id;
+			// Half the queue is kept for the replies that matter more than a credit (`ok`, `refused`, `hello`).
+			if used > URGENT / 2 {
+				return None;
 			}
+			let room = self.urgent.get_mut(used..)?;
+			let n = encode_message(room, Channel::Ctl, id, body).ok()?;
+			Some((id, n))
+		});
+		match queued {
+			Some((id, written)) => {
+				self.next_id = id.wrapping_add(1);
+				self.urgent_len = used + written;
+				self.counters.credits += 1;
+				self.credit_owed = 0;
+			}
+			None => self.credit_owed = total,
 		}
 	}
 
@@ -868,14 +934,17 @@ impl State {
 	}
 
 	/// The debounce is over: offer the clipboard if it really changed and the change is not the helper's own.
-	fn settle<C: Clipboard>(&mut self, clip: &mut C) {
+	///
+	/// `force` (a tool asked for the clipboard to be sent) skips both tests that stop a repeat: the clipboard is offered as it is now, even when it
+	/// has not changed and even when the helper wrote it.
+	fn settle<C: Clipboard>(&mut self, clip: &mut C, force: bool) {
 		let seq = clip.sequence();
-		if seq == self.last_seq {
+		if seq == self.last_seq && !force {
 			// A text copy reaches the viewer twice with one sequence number.
 			return;
 		}
 		self.last_seq = seq;
-		if self.own_seq == Some(seq) || !self.clip_on() || self.clip_paused {
+		if (self.own_seq == Some(seq) && !force) || !self.clip_on() || self.clip_paused {
 			return;
 		}
 		let text = clip.size(Format::Text);
@@ -901,6 +970,10 @@ impl State {
 			if let Some(body) = scratch.get(..len) {
 				self.queue_small(Channel::Clip, body);
 				self.counters.offers += 1;
+				self.last_offer = Some((
+					self.now,
+					text.map_or(0, |n| u32::try_from(n).unwrap_or(u32::MAX)),
+				));
 			}
 		}
 		if text.is_some_and(|n| n <= TEXT_AUTO_MAX) {
@@ -1229,6 +1302,44 @@ impl State {
 		}
 	}
 
+	/// The answer to a tool's `status`: how the clipboard sharing stands, the counters, and how long ago each way last moved (whole seconds).
+	fn clip_status(&mut self, window: u32) {
+		let state: &[u8] = if !self.session {
+			b"idle"
+		} else if !self.page.has_channel(Channel::Clip, 1) {
+			b"off"
+		} else if self.clip_paused {
+			b"paused"
+		} else {
+			b"on"
+		};
+		let mut scratch = [0u8; 256];
+		let now = self.now;
+		let built = (|| {
+			let mut w = BodyWriter::new(&mut scratch, b"status").ok()?;
+			w.put(b"clip", state).ok()?;
+			w.put_u32(b"offers", self.counters.offers).ok()?;
+			w.put_u32(b"sets", self.counters.sets).ok()?;
+			w.put_u32(b"refusals", self.counters.refusals).ok()?;
+			w.put_u32(b"errors", self.counters.errors_received).ok()?;
+			for (key, key_text, moved) in [
+				(&b"offer_ago"[..], &b"offer_text"[..], self.last_offer),
+				(b"set_ago", b"set_text", self.last_set),
+			] {
+				if let Some((at, text)) = moved {
+					w.put_u32(key, now.wrapping_sub(at) / 1000).ok()?;
+					w.put_u32(key_text, text).ok()?;
+				}
+			}
+			w.finish(&[]).ok()
+		})();
+		if let Some(len) = built {
+			if let Some(bytes) = scratch.get(..len) {
+				self.push_task(TaskKind::Window, None, 0, window, bytes);
+			}
+		}
+	}
+
 	/// A body for one window: the answer to a request. `n` is how many windows are subscribed after it, when the answer says so.
 	fn reply(&mut self, window: u32, op: &[u8], code: Option<&[u8]>) {
 		let mut scratch = [0u8; 96];
@@ -1264,6 +1375,15 @@ impl State {
 						}
 					}
 					Err(_) => self.reply(from, b"error", Some(b"full")),
+				}
+			}
+			b"status" => self.clip_status(from),
+			b"clipsend" => {
+				if self.clip_on() && !self.clip_paused {
+					self.resend = true;
+					self.reply(from, b"clipsend", None);
+				} else {
+					self.reply(from, b"error", Some(b"refused"));
 				}
 			}
 			b"unsubscribe" => {
@@ -1369,6 +1489,7 @@ impl State {
 				let proto = body.get_u32(b"proto").unwrap_or(0);
 				// Whatever was in flight died with the page it was for.
 				self.urgent_len = 0;
+				self.credit_owed = 0;
 				self.sending = None;
 				self.jobs = [None; JOBS];
 				if self.set.take().is_some() {
@@ -1457,6 +1578,7 @@ impl State {
 					have: 0,
 					since: now,
 				});
+				self.keepalive_at = now.wrapping_add(KEEPALIVE_MS);
 			}
 			b"part" => self.part(id, body, clip, now),
 			_ => self.queue_error(ErrorCode::Unknown, id),
@@ -1493,12 +1615,17 @@ impl State {
 			self.queue_clip(b"refused", seq, Some(reason));
 			return;
 		}
+		if format == Format::Text {
+			self.set_text = u32::try_from(data.len()).unwrap_or(u32::MAX);
+		}
 		set.have |= format.bit();
 		if set.have != set.want {
 			return;
 		}
 		self.set = None;
 		self.counters.sets += 1;
+		self.last_set = Some((now, self.set_text));
+		self.set_text = 0;
 		match clip.commit() {
 			Some(after) => {
 				// The helper's own change: when it settles it matches this and goes nowhere.

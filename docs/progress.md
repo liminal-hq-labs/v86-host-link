@@ -2,6 +2,12 @@
 
 Newest first. Each entry says what is done, where its evidence is (`~/Documents/Liminal HQ/v86-host-link/`) and what is next.
 
+## 2026-12-03 — Guest polish
+
+- **Done.** The Host Link Status window with four tabs (WIN-37); credits that survive a burst, a keepalive and a timeout answer while a paste is awaited, a given-up frame that is credited (WIN-35); the page's text written as `CF_UNICODETEXT` and `CF_TEXT`, and the clipboard's sequence read four times a second (WIN-36). Evidence: `Guest polish/`.
+- **Found.** The owner's saved desktop is restored with COM1's interrupt pending (`ints` 4100), so the guest hears nothing until the page clears it, and a receive interrupt can then be lost again; with the page clearing it and nudging the line (lower, then raise the IRQ) while bytes wait, the Sound tab fills in and a 103,500-byte paste arrives. That is the page's part (CI-8).
+- **Next.** Vendor the new builds into Quill.
+
 ## 2026-11-28 — Tray icons without a tile
 
 - **Done.** The four tray icons are free-form glyphs on a transparent background (WIN-34): no tile and no rim, a one-pixel near-black outline on the plug itself so it reads on a dark and a light taskbar, the same Patch cable palette and state colours. `hltray.svg` is still the master; `make tray-icons` checks the packed icons against it. `HLTRAY.EXE` is 15,872 bytes of 16 KiB. `check-tray.ts` finds the glyph's own pixels in the guest's taskbar, and the connected plug is told from the microphone's by the red dot. Evidence: `Icon makeover/tray-no-tile/` (a contact sheet on three grounds, and the icon in a ReactOS taskbar).

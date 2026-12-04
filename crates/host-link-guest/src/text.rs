@@ -196,6 +196,56 @@ pub fn utf8_to_utf16le(src: &[u8], out: Option<&mut [u8]>, terminate: bool) -> O
 	}
 }
 
+/// UTF-8 to Windows-1252 bytes (`CF_TEXT`), with a terminating NUL when `terminate` is set. A character the code page lacks, and a malformed
+/// sequence, become `?`. With `out` of `None` it only counts; `None` when `out` is too small.
+pub fn utf8_to_cp1252(src: &[u8], out: Option<&mut [u8]>, terminate: bool) -> Option<usize> {
+	let mut sink = Sink {
+		out,
+		len: 0,
+		full: false,
+	};
+	let mut at = 0usize;
+	while let Some(&lead) = src.get(at) {
+		let (need, mut c) = match lead {
+			0x00..=0x7F => (0usize, u32::from(lead)),
+			0xC2..=0xDF => (1, u32::from(lead & 0x1F)),
+			0xE0..=0xEF => (2, u32::from(lead & 0x0F)),
+			0xF0..=0xF4 => (3, u32::from(lead & 0x07)),
+			_ => {
+				sink.push(b'?');
+				at += 1;
+				continue;
+			}
+		};
+		let mut used = 1usize;
+		let mut good = true;
+		while used <= need {
+			match src.get(at + used) {
+				Some(&b) if b & 0xC0 == 0x80 => c = (c << 6) | u32::from(b & 0x3F),
+				_ => {
+					good = false;
+					break;
+				}
+			}
+			used += 1;
+		}
+		at += if good { used } else { used.max(1) };
+		let byte = match c {
+			_ if !good => b'?',
+			0..=0x7F | 0xA0..=0xFF => c as u8,
+			_ => CP1252_HIGH
+				.iter()
+				.position(|&high| u32::from(high) == c)
+				.map_or(b'?', |at| 0x80 + at as u8),
+		};
+		sink.push(byte);
+	}
+	if terminate {
+		sink.push(0);
+	}
+	sink.finish()
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -243,6 +293,23 @@ mod tests {
 		assert_eq!(utf16le_to_utf8(&wide, Some(&mut out)), None);
 		let mut out = [0u8; 9];
 		assert_eq!(utf8_to_utf16le(b"hello", Some(&mut out), true), None);
+	}
+
+	#[test]
+	fn utf8_to_windows_1252_keeps_the_codepage_and_marks_the_rest() {
+		let text = "aé€\u{201C}x\u{201D}ÿ☺😀";
+		let n = utf8_to_cp1252(text.as_bytes(), None, true).unwrap();
+		let mut out = std::vec![0u8; n];
+		assert_eq!(
+			utf8_to_cp1252(text.as_bytes(), Some(&mut out), true),
+			Some(n)
+		);
+		assert_eq!(
+			out,
+			[b'a', 0xE9, 0x80, 0x93, b'x', 0x94, 0xFF, b'?', b'?', 0]
+		);
+		let mut small = [0u8; 2];
+		assert_eq!(utf8_to_cp1252(b"abc", Some(&mut small), false), None);
 	}
 
 	#[test]

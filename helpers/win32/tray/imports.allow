@@ -1,11 +1,14 @@
-# The functions HLTRAY.EXE may import, as dll!Function: all of them in Windows 95's KERNEL32, USER32, SHELL32, GDI32 and WINMM (PlaySoundA).
+# The functions HLTRAY.EXE may import, as dll!Function: all of them in Windows 95's KERNEL32, USER32, SHELL32, GDI32, WINMM (PlaySoundA) and COMCTL32 (InitCommonControls, for the tabs).
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
+comctl32.dll!InitCommonControls
 gdi32.dll!GetStockObject
 kernel32.dll!ExitProcess
 kernel32.dll!GetCommandLineA
 kernel32.dll!GetModuleHandleA
 kernel32.dll!GetTickCount
+kernel32.dll!GetVersion
+kernel32.dll!GlobalMemoryStatus
 shell32.dll!Shell_NotifyIconA
 user32.dll!AdjustWindowRectEx
 user32.dll!AppendMenuA
@@ -33,7 +36,9 @@ user32.dll!SendMessageTimeoutA
 user32.dll!SetFocus
 user32.dll!SetForegroundWindow
 user32.dll!SetTimer
+user32.dll!SetWindowPos
 user32.dll!SetWindowTextA
+user32.dll!ShowWindow
 user32.dll!TrackPopupMenu
 user32.dll!TranslateMessage
 winmm.dll!PlaySoundA
