@@ -10,9 +10,9 @@ Newest first. Each entry says what is done, where its evidence is (`~/Documents/
 
 ## 2026-12-03 — The setup's window and side image
 
-- **Done.** The kit setup opens a 500 by 380 client area (506 by 412 under Wine, 506 by 405 on ReactOS) instead of 520 by 534, and the teal bar is a side image: `kit/art/side.svg` (the page and the machine's desktop as two GNOME-style windows joined by a glowing link, Afterglow dusk palette, the name set in it), rendered by `kit/art/render-side.sh` to a 164 by 328 8-bit bitmap that `kit/build-disc.sh` puts in the theme (KIT-21). The runtime change is Liminal Installer's (D101, branch `feat/win32-side-image`), and `kit/win32/liminst.rev` points at its commit. Evidence: `~/Documents/Liminal HQ/v86-host-link/Guest polish/installer/` (Wine before and after, ReactOS before and after).
+- **Done.** The kit setup opens a 500 by 380 client area (506 by 412 under Wine, 506 by 405 on ReactOS) instead of 520 by 534, and the teal bar is a side image: `kit/art/side.svg` (the page and the machine's desktop as two GNOME-style windows joined by a glowing link, Afterglow dusk palette, the name set in it), rendered by `kit/art/render-side.sh` to a 164 by 328 8-bit bitmap that `kit/build-disc.sh` puts in the theme (KIT-21). The runtime change is Liminal Installer's (D130), and `kit/win32/liminst.rev` points at its merge commit. Evidence: `~/Documents/Liminal HQ/v86-host-link/Guest polish/installer/` (Wine before and after, ReactOS before and after).
 - **Not verified.** Real Windows 95 to Me, a display of 256 colours or fewer, and `harness/check-kit-setup.ts` (its wizard crop was resized without a run).
-- **Next.** When the installer's pull request merges, move `liminst.rev` to its merge commit.
+- **Next.** Vendor the new kit disc into Quill.
 
 ## 2026-11-28 — Tray icons without a tile
 
