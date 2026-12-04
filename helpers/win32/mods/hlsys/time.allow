@@ -1,4 +1,4 @@
-# The functions HLTIME.DLL may import, as dll!Function: the zone call and the loader calls that find the privilege functions, which Windows 95 lacks (W9X-134).
+# The functions HLTIME.DLL may import, as dll!Function: the zone call, the calls that find the taskbar's clock, and the loader calls that find the privilege functions, which Windows 95 lacks (W9X-134).
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 kernel32.dll!ExitProcess
@@ -8,3 +8,6 @@ kernel32.dll!GetLastError
 kernel32.dll!GetProcAddress
 kernel32.dll!LoadLibraryA
 kernel32.dll!SetTimeZoneInformation
+user32.dll!FindWindowA
+user32.dll!FindWindowExA
+user32.dll!SendMessageTimeoutA

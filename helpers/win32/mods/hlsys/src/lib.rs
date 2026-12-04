@@ -641,6 +641,7 @@ mod chan {
 #[cfg(feature = "time")]
 mod chan {
 	use super::*;
+	use core::ffi::c_void;
 	use host_link_guest::time::{zone_bias, zone_name};
 
 	pub const NAME: &[u8] = b"time";
@@ -661,6 +662,42 @@ mod chan {
 	extern "system" {
 		fn GetLastError() -> u32;
 		fn SetTimeZoneInformation(zone: *const TimeZoneInformation) -> i32;
+	}
+
+	#[link(name = "user32", kind = "raw-dylib", import_name_type = "undecorated")]
+	extern "system" {
+		fn FindWindowA(class: *const u8, title: *const u8) -> *mut c_void;
+		fn FindWindowExA(parent: *mut c_void, after: *mut c_void, class: *const u8, title: *const u8) -> *mut c_void;
+		fn SendMessageTimeoutA(
+			hwnd: *mut c_void,
+			msg: u32,
+			wparam: usize,
+			lparam: isize,
+			flags: u32,
+			timeout_ms: u32,
+			result: *mut usize,
+		) -> isize;
+	}
+
+	const WM_TIMER: u32 = 0x0113;
+	const SMTO_ABORTIFHUNG: u32 = 2;
+
+	/// Has the taskbar's clock draw the new time now. The clock redraws once a minute from its own timer and does not listen for a change of time, so a
+	/// clock set between two ticks would keep the old time for up to a minute. A WM_TIMER with the clock's own timer id (0) is what its tick is; where the
+	/// taskbar has no such window (Windows 9x) nothing is found and nothing is sent.
+	unsafe fn refresh_taskbar_clock() {
+		let tray = FindWindowA(b"Shell_TrayWnd\0".as_ptr(), core::ptr::null());
+		let notify = FindWindowExA(tray, core::ptr::null_mut(), b"TrayNotifyWnd\0".as_ptr(), core::ptr::null());
+		let clock = FindWindowExA(
+			notify,
+			core::ptr::null_mut(),
+			b"TrayClockWClass\0".as_ptr(),
+			core::ptr::null(),
+		);
+		if !clock.is_null() {
+			let mut result = 0usize;
+			SendMessageTimeoutA(clock, WM_TIMER, 0, 0, SMTO_ABORTIFHUNG, 250, &mut result);
+		}
 	}
 
 	/// The bias the last call set (minutes), and whether one has: a line goes to the log when it changes, not each time the page repeats itself.
@@ -722,6 +759,7 @@ mod chan {
 			log(LOG_WARN, line.done());
 			return Status::Refused.raw();
 		}
+		refresh_taskbar_clock();
 		if !HAVE_LAST || LAST_BIAS != bias {
 			HAVE_LAST = true;
 			LAST_BIAS = bias;
